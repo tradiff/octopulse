@@ -122,7 +122,11 @@ export class GitHub implements PageClient {
             'User-Agent': 'Octopulse', ...(validator ? { 'If-None-Match': validator } : {}),
           } }, requestSignal, 30_000);
         } catch (error) {
-          if (error instanceof TypeError || requestSignal.aborted) throw new GitHubUnavailable('GitHub transport unavailable');
+          if (requestSignal.aborted) throw new GitHubUnavailable(timeout.signal.aborted ? 'GitHub transport timed out' : 'GitHub transport cancelled');
+          if (error instanceof TypeError) {
+            const code = error.cause && typeof error.cause === 'object' && 'code' in error.cause ? error.cause.code : undefined;
+            throw new GitHubUnavailable(`GitHub transport unavailable${typeof code === 'string' && /^(ERR_[A-Z0-9_]+|E[A-Z0-9]+)$/.test(code) ? ` (${code})` : ''}`);
+          }
           throw error;
         }
         if ([301, 302, 307, 308].includes(response.status)) {

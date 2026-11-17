@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { z } from 'zod';
+import { Agent } from 'undici';
 import { canonical } from './model.js';
 import type { Clock, Desktop } from './model.js';
 import type { Config } from './config.js';
@@ -131,7 +132,10 @@ export async function startRuntime(config: Config, directory: string, clock: Clo
 
 async function connectRuntime(config: Config, profile: Profile, logs: Diagnostics, clock: Clock, desktop: RuntimeDesktop, signal: AbortSignal, fetch: Fetch, health: MonitoringHealth) {
   const store = profile.store;
-  const github = new GitHub(config.github.token, clock, store, fetch, valid => health.update(valid ? 'ready' : 'authentication_failed'));
+  // Avoid a permanently wedged HTTP/2 session in Node's shared fetch dispatcher.
+  const agent = fetch === globalThis.fetch ? new Agent({ allowH2: false }) : undefined;
+  const githubFetch: Fetch = agent ? (url, init) => fetch(url, { ...init, ...{ dispatcher: agent } }) : fetch;
+  const github = new GitHub(config.github.token, clock, store, githubFetch, valid => health.update(valid ? 'ready' : 'authentication_failed'));
   const shutdown = new AbortController();
   const manual = new Set<Promise<void>>();
   let monitor: Monitor | undefined;
@@ -233,13 +237,13 @@ async function connectRuntime(config: Config, profile: Profile, logs: Diagnostic
       stop(): Promise<void> {
         if (!stopped) {
           shutdown.abort();
-          stopped = Promise.all([scheduler.stop(), Promise.allSettled(manual)]).then(() => {});
+          stopped = Promise.all([scheduler.stop(), Promise.allSettled(manual)]).then(() => {}).finally(() => agent?.close());
         }
         return stopped;
       },
     };
   } catch (error) {
-    await monitor?.stop();
+    try { await monitor?.stop(); } finally { await agent?.close(); }
     if (!signal.aborted) logs.write('error', 'Background initialization failed', { phase, error });
     throw new Error(`Octopulse startup failed during ${phase}; see profile diagnostics`);
   }

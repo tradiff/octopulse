@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import Database from 'better-sqlite3';
+import { Agent } from 'undici';
 import { Config, duration, pullRequestUrl } from '../src/config.js';
 import { Settings } from '../src/settings.js';
 import { Store } from '../src/store.js';
@@ -169,6 +170,46 @@ test('GitHub wire collector preserves source namespaces, reviewers, teams, commi
   assert.ok(store.rawInputs('101').every(item => item.processed));
   assert.ok(store.rawInputs('101').some(item => JSON.stringify(item.payload) === JSON.stringify(comment)));
   assert.equal(requests.length, 7);
+});
+
+test('runtime uses a dedicated HTTP/1.1 GitHub dispatcher and closes it on shutdown', async t => {
+  const directory = await temporaryProfile();
+  const originalFetch = globalThis.fetch;
+  const dispatchers: Agent[] = [];
+  globalThis.fetch = async (input, init) => {
+    const dispatcher = (init as RequestInit & { dispatcher?: Agent }).dispatcher;
+    assert.ok(dispatcher instanceof Agent);
+    dispatchers.push(dispatcher);
+    const url = new URL(String(input));
+    if (url.pathname === '/user') return json({ login: 'alex' });
+    if (url.pathname === '/user/teams') return json([]);
+    return emptySearch();
+  };
+  t.after(async () => { globalThis.fetch = originalFetch; await rm(directory, { recursive: true, force: true }); });
+  const runtime = await startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal());
+  try {
+    assert.ok(dispatchers.length > 0);
+    assert.ok(dispatchers.every(agent => agent === dispatchers[0]));
+    const options = Object.getOwnPropertySymbols(dispatchers[0]!).find(symbol => symbol.description === 'options');
+    assert.ok(options);
+    assert.equal((Reflect.get(dispatchers[0]!, options) as { allowH2: boolean }).allowH2, false);
+  } finally { await runtime.stop(); }
+  assert.equal(dispatchers[0]!.closed, true);
+});
+
+test('GitHub transport errors retain safe cause codes and distinguish cancellation', async t => {
+  const { store, clock } = await setup(t);
+  const github = new GitHub('secret', clock, store, async () => {
+    throw new TypeError('fetch failed', { cause: Object.assign(new Error('secret'), { code: 'ERR_HTTP2_INVALID_SESSION' }) });
+  });
+  await assert.rejects(github.identity(signal()), /GitHub transport unavailable \(ERR_HTTP2_INVALID_SESSION\)/);
+  const unsafe = new GitHub('secret', clock, store, async () => {
+    throw new TypeError('secret', { cause: { code: 'secret' } });
+  });
+  await assert.rejects(unsafe.identity(signal()), error => error instanceof Error && error.message === 'GitHub transport unavailable');
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(github.identity(controller.signal), /GitHub transport cancelled/);
 });
 
 test('Link pagination checks every page and rejects cross-origin or looping continuations', async t => {
