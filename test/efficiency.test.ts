@@ -14,10 +14,8 @@ import { Activity, Notification, Snapshot } from '../src/model.js';
 import { Scheduler } from '../src/scheduler.js';
 import { ActivityCursor, Store } from '../src/store.js';
 import { notificationHistory, pullRequests, pullRequestActivity } from '../src/views.js';
-import { Config } from '../src/config.js';
-import { startRuntime } from '../src/runtime.js';
 import { startApplication } from '../src/application.js';
-import { avatarPng, completeSources, RecordingDesktop, temporaryProfile, VirtualClock } from './fixture.js';
+import { avatarPng, completeSources, configureProfile, startRuntime, RecordingDesktop, temporaryProfile, VirtualClock } from './fixture.js';
 
 const T = '2026-10-22T12:00:00.000Z';
 const snapshot = Snapshot.parse({ id: 'A', repository: 'acme/widget', number: 7, title: 'Synthetic PR', author: 'alex', head: 'head' });
@@ -25,7 +23,7 @@ const signal = () => new AbortController().signal;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const emptySearch = () => json({ total_count: 0, incomplete_results: false, items: [] });
 const notification = (prId = 'A') => Notification.parse({
-  intent: { prId, kind: 'immediate', events: [], title: 'Synthetic notification', body: 'Body', destination: 'https://github.com/acme/widget/pull/7', expiryMs: 0, sound: null },
+  intent: { prId, kind: 'activity', events: [], title: 'Synthetic notification', body: 'Body', destination: 'https://github.com/acme/widget/pull/7', expiryMs: 0, sound: null },
   createdAt: T, preparedAt: T, status: 'pending', deliveredAt: null, attempts: 0, nextAttemptAt: T, runningAt: null, automatic: true, reason: null,
 });
 
@@ -72,7 +70,6 @@ test('idle delivery work does not read or parse 10,000 sent notifications', asyn
   store.transaction(() => { for (let i = 0; i < 10_000; i++) store.insertNotification(sent); });
   const read = t.mock.method(store, 'notification');
   const history = t.mock.method(store, 'notifications');
-  const ids = t.mock.method(store, 'notificationIds');
   const delivery = new Delivery(store, clock, new RecordingDesktop());
   const started = performance.now();
   delivery.recover();
@@ -80,7 +77,6 @@ test('idle delivery work does not read or parse 10,000 sent notifications', asyn
   t.diagnostic(JSON.stringify({ sentRecords: 10_000, recordReads: read.mock.callCount(), elapsedMs: performance.now() - started }));
   assert.equal(read.mock.callCount(), 0);
   assert.equal(history.mock.callCount(), 0);
-  assert.equal(ids.mock.callCount(), 0);
   const prepare = Database.prototype.prepare;
   const queries: string[] = [];
   const trace = t.mock.method(Database.prototype, 'prepare', function(this: Database.Database, sql: string) {
@@ -115,14 +111,13 @@ test('10,000 activities stay out of PR summaries and load through an indexed cur
   const { store, monitor, path } = await setup(t);
   const activity = Activity.parse({ event: { source: 'issue_comment', kind: 'comment', id: '0', occurredAt: T,
     actor: { login: 'bea' }, body: '**Only render when expanded**'.repeat(40) }, observedAt: T,
-    actorType: 'human_other', decision: 'eligible', delivery: 'bundle', classification: null, visible: true });
+    actorType: 'human_other', decision: 'eligible', classification: null, visible: true });
   store.transaction(() => { for (let i = 0; i < 10_000; i++) store.saveActivity('A', { ...activity, event: { ...activity.event, id: String(i).padStart(5, '0') } }); });
   t.mock.method(store, 'activities', () => { throw new Error('Unbounded activity read'); });
   const parse = t.mock.method(Activity, 'parse');
   const started = performance.now();
   const summary = pullRequests(store, monitor, new URLSearchParams());
   assert.equal(parse.mock.callCount(), 0);
-  assert.equal(summary.items[0]!.activityCount, 10_000);
   assert.doesNotMatch(JSON.stringify(summary), /Only render|bodyHtml|timeline/);
   const first = pullRequestActivity(store, store.pr('A')!, null);
   assert.equal(first.items.length, 50); assert.equal(parse.mock.callCount(), 51);
@@ -394,7 +389,7 @@ test('avatars slower than the notification budget finish caching for the next de
 test('initialized restart serves saved state and recovers delivery during a discovery outage', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const clock = new VirtualClock(T);
-  const config = Config.parse({ github: { token: 'synthetic-secret' } });
+  configureProfile(directory, { github: { token: 'synthetic-secret' } });
   let offline = false;
   const fetch = async (url: string) => {
     if (url.endsWith('/user')) return json({ login: 'alex' });
@@ -407,14 +402,14 @@ test('initialized restart serves saved state and recovers delivery during a disc
     if (url.includes('/actions/runs')) return json({ total_count: 0, workflow_runs: [] });
     return json([]);
   };
-  const first = await startRuntime(config, directory, clock, new RecordingDesktop(), signal(), fetch);
+  const first = await startRuntime(directory, clock, new RecordingDesktop(), signal(), fetch);
   first.monitor.track({ ...snapshot, id: '101' }, 'manual');
   first.profile.store.insertNotification(notification('101'));
   const interrupted = first.profile.store.insertNotification({ ...notification('101'), attempts: 1, runningAt: T, nextAttemptAt: null });
   first.profile.store.insertAttempt(interrupted, { startedAt: T, finishedAt: null, result: 'running' });
   await first.stop(); offline = true;
   const desktop = new RecordingDesktop();
-  const restarted = await startApplication(config, directory, clock, desktop, signal(), 0, fetch);
+  const restarted = await startApplication(directory, clock, desktop, signal(), 0, fetch);
   t.after(() => restarted.stop());
   await restarted.initialize();
   assert.equal((await globalThis.fetch(restarted.origin + '/')).status, 200);
@@ -428,14 +423,13 @@ test('initialized restart serves saved state and recovers delivery during a disc
   offline = false; clock.set('2026-10-22T12:05:00Z'); restarted.tick(); await restarted.scheduler.idle();
   assert.equal(restarted.profile.store.metadata('discoveryComplete'), clock.now());
   assert.ok(restarted.logs.read('info').some(entry => /discovery recovered/i.test(entry.message)));
-  assert.equal(restarted.profile.store.metadata('discoveryStatus'), 'ready');
 });
 
 test('degraded startup never bypasses first initialization, identity, or non-transient discovery failures', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const clock = new VirtualClock(T);
-  const config = Config.parse({ github: { token: 'synthetic-secret' } });
-  const start = (identity: () => Promise<Response>, discovery: () => Promise<Response>) => startRuntime(config, directory, clock,
+  configureProfile(directory, { github: { token: 'synthetic-secret' } });
+  const start = (identity: () => Promise<Response>, discovery: () => Promise<Response>) => startRuntime(directory, clock,
     new RecordingDesktop(), signal(), async url => url.endsWith('/user') ? identity() : url.includes('/user/teams') ? json([]) : discovery());
   const alex = async () => json({ login: 'alex' });
   for (let attempt = 0; attempt < 2; attempt++) await assert.rejects(start(alex, async () => json({}, 503)), /during discovery/);
@@ -452,7 +446,6 @@ test('degraded startup never bypasses first initialization, identity, or non-tra
     async () => new Response(null, { status: 429, headers: { 'retry-after': '60' } }),
     async () => new Response(null, { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1792670460' } })]) {
     const degraded = await start(alex, discovery);
-    assert.equal(degraded.profile.store.metadata('discoveryStatus'), 'degraded');
     await degraded.stop();
   }
 });

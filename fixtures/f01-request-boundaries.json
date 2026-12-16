@@ -18,7 +18,7 @@
         { "key": "timeline:before", "decision": "review_request_ineligible" },
         { "key": "timeline:equal", "decision": "review_request_ineligible" },
         { "key": "timeline:after", "decision": "eligible" }
-      ] } }, "notifications": [{ "events": ["timeline:after"], "kind": "bundled" }]
+      ] } }, "notifications": [{ "events": ["timeline:after"], "kind": "activity" }]
     } },
     { "action": "observe", "pr": "B", "events": [
       { "source": "timeline", "id": "z-last", "kind": "review_requested", "occurredAt": "2026-10-22T11:30:00Z", "targetUser": "alex" },

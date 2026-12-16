@@ -37,14 +37,14 @@
       "providerCalls": ["Fix the failure", "LGTM"],
       "prs": {
         "A": { "activities": [
-          { "key": "review:a-bot-change", "delivery": "bundle", "classification": { "choice": "notify" } },
-          { "key": "review:b-bot-approve", "decision": "classified_suppress", "delivery": "none" },
-          { "key": "review:human-approval", "delivery": "bundle" },
-          { "key": "review:human-changes", "delivery": "bundle" },
-          { "key": "issue_comment:human", "delivery": "bundle" },
+          { "key": "review:a-bot-change", "decision": "eligible", "classification": { "choice": "notify" } },
+          { "key": "review:b-bot-approve", "decision": "classified_suppress" },
+          { "key": "review:human-approval", "decision": "eligible" },
+          { "key": "review:human-changes", "decision": "eligible" },
+          { "key": "issue_comment:human", "decision": "eligible" },
           { "key": "issue_comment:self", "actorType": "self", "decision": "self" },
           { "key": "ci:failure", "decision": "eligible" },
-          { "key": "timeline:commit", "decision": "commit_timeline_only", "delivery": "none" }
+          { "key": "timeline:commit", "decision": "commit_timeline_only" }
         ] },
         "B": { "activities": [
           { "decision": "bot_non_owned", "classification": null },
@@ -54,8 +54,8 @@
         ] }
       },
       "notifications": [
-        { "prId": "A", "kind": "bundled", "events": ["review:a-bot-change", "review:human-approval", "review:human-changes", "issue_comment:human", "ci:failure"], "sound": "approval", "expiryMs": 0, "status": "sent" },
-        { "prId": "B", "kind": "bundled", "events": ["issue_comment:unknown"], "sound": null, "expiryMs": 10000, "status": "sent" }
+        { "prId": "A", "kind": "activity", "events": ["review:a-bot-change", "review:human-approval", "review:human-changes", "issue_comment:human", "ci:failure"], "sound": "approval", "expiryMs": 0, "status": "sent" },
+        { "prId": "B", "kind": "activity", "events": ["issue_comment:unknown"], "sound": null, "expiryMs": 10000, "status": "sent" }
       ], "submissions": [{}, {}]
     } },
     { "action": "restart" },

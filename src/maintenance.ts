@@ -8,7 +8,7 @@ try {
     || !isAbsolute(args[1])) throw new Error('Usage: maintenance --profile /absolute/profile');
   const profile = new Profile(args[1]);
   try {
-    const settings = new Settings(profile.store, undefined, {});
+    const settings = new Settings(profile.store, {});
     profile.store.prune(new Date().toISOString(), settings.effective().history.raw_payload_retention); profile.store.reclaim();
   }
   finally { profile.close(); }

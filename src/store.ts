@@ -37,7 +37,7 @@ export class Store {
     this.db = new Database(path);
     try {
       const version = z.number().int().parse(this.db.pragma('user_version', { simple: true }));
-      if (version > 1) throw new Error('Profile schema is newer than this application');
+      if (version > 3) throw new Error('Profile schema is newer than this application');
       this.db.pragma('foreign_keys = ON');
       this.db.pragma('journal_mode = WAL');
       this.db.pragma('synchronous = FULL');
@@ -54,8 +54,6 @@ export class Store {
         pr_id TEXT NOT NULL REFERENCES pull_requests(id), data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS observations_pr_id ON observations(pr_id);
-      CREATE INDEX IF NOT EXISTS observations_pending ON observations(pr_id, json_extract(data, '$.generation'), id)
-        WHERE json_extract(data, '$.processed') = 0;
       CREATE TABLE IF NOT EXISTS notifications (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         pr_id TEXT NOT NULL REFERENCES pull_requests(id), data TEXT NOT NULL
@@ -82,13 +80,30 @@ export class Store {
         id INTEGER PRIMARY KEY AUTOINCREMENT, pr_id TEXT NOT NULL REFERENCES pull_requests(id),
         source TEXT NOT NULL, occurred_at TEXT, payload TEXT NOT NULL, processed INTEGER NOT NULL DEFAULT 0
       );
-      PRAGMA user_version = 1;
         `);
-        if (version === 0) {
+        if (version === 0 && this.metadata('reviewRefreshPending') === undefined) {
           const missing = z.array(z.string()).parse(this.db.prepare(`SELECT id FROM pull_requests
             WHERE json_type(data, '$.snapshot.requestedReviewers') IS NULL OR json_type(data, '$.snapshot.requestedTeams') IS NULL`).pluck().all());
           this.setMetadata('reviewRefreshPending', JSON.stringify(missing));
         }
+        if (version <= 1) {
+          this.db.exec(`
+            UPDATE activities SET data = json_remove(data, '$.delivery');
+            UPDATE notifications SET data = json_set(data, '$.intent.kind', 'activity')
+              WHERE json_extract(data, '$.intent.kind') IN ('immediate', 'bundled');
+          `);
+        }
+        if (version < 3) {
+          this.db.exec(`
+            UPDATE pull_requests SET data = json_remove(data, '$.origin', '$.snapshot.base');
+            DELETE FROM observations WHERE json_extract(data, '$.processed') = 1;
+            UPDATE observations SET data = json_remove(data, '$.processed', '$.observation.snapshot.base');
+            DELETE FROM metadata WHERE key = 'discoveryStatus';
+            DROP INDEX IF EXISTS observations_pending;
+          `);
+        }
+        this.db.exec(`CREATE INDEX IF NOT EXISTS observations_generation ON observations(pr_id, json_extract(data, '$.generation'), id);
+          PRAGMA user_version = 3;`);
       })();
     } catch (error) { this.db.close(); throw error; }
   }
@@ -171,12 +186,12 @@ export class Store {
       WHEN json_extract(p.data, '$.snapshot.state') = 'open' AND (
         EXISTS (SELECT 1 FROM json_each(p.data, '$.snapshot.requestedReviewers') WHERE lower(value) = ?)
         OR EXISTS (SELECT 1 FROM json_each(p.data, '$.snapshot.requestedTeams') WHERE value IN (SELECT value FROM json_each(?)))
-      ) THEN 'needs-my-review' ELSE 'review-requests' END`;
+      ) THEN 'needs-my-review' ELSE 'review-requested' END`;
     const cte = `WITH filtered AS (SELECT p.rowid creation_order, p.id, p.data, ${queue} queue FROM pull_requests p WHERE ${where.sql})`;
     const values = [canonical(user), canonical(user), JSON.stringify(teams), ...where.values];
     const rows = z.array(z.object({ queue: z.string(), count: z.number().int() })).parse(this.db.prepare(`${cte} SELECT queue, count(*) count FROM filtered GROUP BY queue`).all(...values));
     const counts = { 'my-prs': 0, 'needs-my-review': 0, 'review-requested': 0 };
-    for (const row of rows) counts[row.queue === 'review-requests' ? 'review-requested' : row.queue as keyof typeof counts] = row.count;
+    for (const row of rows) counts[row.queue as keyof typeof counts] = row.count;
     const tab = query.get('tab');
     const selected = tab === 'needs-my-review' || tab === 'review-requested' ? tab : 'my-prs';
     const bounds = pageBounds(counts[selected], query);
@@ -184,16 +199,15 @@ export class Store {
       coalesce((SELECT ${activityTime} FROM activities WHERE pr_id = p.id AND json_extract(data, '$.visible') = 1
         ORDER BY ${activityTime} DESC, ${activityKey} DESC LIMIT 1),
         julianday(json_extract(p.data, '$.recordedAt')), julianday(json_extract(p.data, '$.snapshot.updatedAt')), julianday('1970-01-01')) DESC,
-      creation_order DESC LIMIT 50 OFFSET ?`).all(...values, selected === 'review-requested' ? 'review-requests' : selected, (bounds.page - 1) * 50)
+      creation_order DESC LIMIT 50 OFFSET ?`).all(...values, selected, (bounds.page - 1) * 50)
       .map(row => PullRequest.parse(JSON.parse(Row.parse(row).data)));
     return { ...bounds, counts, items };
   }
 
   activitySummary(prId: string) {
-    const summary = z.object({ count: z.number().int(), latestAt: z.string().nullable() }).parse(this.db.prepare(`SELECT count(*) count,
-      (SELECT json_extract(data, '$.event.occurredAt') FROM activities WHERE pr_id = ? AND json_extract(data, '$.visible') = 1
-        ORDER BY ${activityTime} DESC, ${activityKey} DESC LIMIT 1) latestAt
-      FROM activities WHERE pr_id = ? AND json_extract(data, '$.visible') = 1`).get(prId, prId));
+    const latestAt = z.string().nullable().parse(this.db.prepare(`SELECT json_extract(data, '$.event.occurredAt')
+      FROM activities WHERE pr_id = ? AND json_extract(data, '$.visible') = 1
+      ORDER BY ${activityTime} DESC, ${activityKey} DESC LIMIT 1`).pluck().get(prId) ?? null);
     // SQLite selects bare actor columns from the row supplying the single max(rowid) aggregate.
     const people = this.db.prepare(`SELECT json_extract(data, '$.event.actor') actor, max(rowid) latest,
       sum(json_extract(data, '$.event.actor.bot')) > 0 bot,
@@ -203,7 +217,7 @@ export class Store {
         const value = z.object({ actor: z.string(), bot: z.number().nullable(), commenter: z.number() }).parse(row);
         return { actor: Actor.parse(JSON.parse(value.actor)), bot: value.bot === 1, commenter: value.commenter === 1 };
       });
-    return { ...summary, people };
+    return { latestAt, people };
   }
 
   activityPage(prId: string, cursor: z.infer<typeof ActivityCursor> | null) {
@@ -281,19 +295,6 @@ export class Store {
         .run(new Date(cutoff).toISOString());
       for (const pr of this.prs()) {
         if (Object.keys(pr.fetchState.pages).length) this.savePr({ ...pr, fetchState: { ...pr.fetchState, pages: {} } });
-        for (const { id, data } of this.staged(pr.snapshot.id)) {
-          if (!data.processed) continue;
-          const observation = data.observation;
-          const hadCache = observation.fetchState !== undefined;
-          delete observation.fetchState;
-          const originalCount = observation.events.length + observation.reviews.length + (observation.workflows?.length ?? 0);
-          observation.events = observation.events.filter(event => Date.parse(event.occurredAt) >= cutoff);
-          observation.reviews = observation.reviews.filter(review => !review.submittedAt || Date.parse(review.submittedAt) >= cutoff);
-          if (observation.workflows) observation.workflows = observation.workflows.filter(run => Date.parse(run.updatedAt) >= cutoff);
-          const remainingCount = observation.events.length + observation.reviews.length + (observation.workflows?.length ?? 0);
-          if (!remainingCount && (originalCount > 0 || Date.parse(data.observedAt) < cutoff)) this.db.prepare('DELETE FROM observations WHERE id = ?').run(id);
-          else if (remainingCount !== originalCount || hadCache) this.saveStaged(id, data);
-        }
       }
     });
   }
@@ -302,11 +303,11 @@ export class Store {
     this.db.prepare('INSERT INTO observations(pr_id, data) VALUES (?, ?)').run(prId, JSON.stringify(batch));
   }
 
-  staged(prId: string, pendingGeneration?: number): { id: number; data: Staged }[] {
-    const rows = pendingGeneration === undefined
+  staged(prId: string, generation?: number): { id: number; data: Staged }[] {
+    const rows = generation === undefined
       ? this.db.prepare('SELECT id, data FROM observations WHERE pr_id = ? ORDER BY id').all(prId)
       : this.db.prepare(`SELECT id, data FROM observations WHERE pr_id = ?
-          AND json_extract(data, '$.processed') = 0 AND json_extract(data, '$.generation') = ? ORDER BY id`).all(prId, pendingGeneration);
+          AND json_extract(data, '$.generation') = ? ORDER BY id`).all(prId, generation);
     return rows
       .map(row => { const parsed = IdRow.parse(row); return { id: parsed.id, data: Staged.parse(JSON.parse(parsed.data)) }; });
   }
@@ -315,13 +316,13 @@ export class Store {
     this.db.prepare('UPDATE observations SET data = ? WHERE id = ?').run(JSON.stringify(data), id);
   }
 
+  deleteStaged(id: number): void {
+    this.db.prepare('DELETE FROM observations WHERE id = ?').run(id);
+  }
+
   notifications(): { id: number; data: Notification }[] {
     return this.db.prepare('SELECT id, data FROM notifications ORDER BY id').all()
       .map(row => { const parsed = IdRow.parse(row); return { id: parsed.id, data: Notification.parse(JSON.parse(parsed.data)) }; });
-  }
-
-  notificationIds(): number[] {
-    return z.array(z.number().int()).parse(this.db.prepare('SELECT id FROM notifications ORDER BY id').pluck().all());
   }
 
   dueNotificationIds(now: string, limit: number): number[] {

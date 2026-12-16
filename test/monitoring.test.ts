@@ -171,7 +171,7 @@ test('failed partial collection preserves data but never advances validators or 
   } });
   await assert.rejects(monitor.poll('A', (pr, signal) => collector.collect(pr, signal)), /offline/);
   assert.deepEqual(store.pr('A')!.fetchState, { pages: {}, progress: { comments: null, inlineComments: null } });
-  assert.equal(store.staged('A').filter(batch => !batch.data.processed).length, 1);
+  assert.equal(store.staged('A').length, 1);
   fail = false;
   await monitor.poll('A', (pr, signal) => collector.collect(pr, signal));
   assert.deepEqual(store.pr('A')!.fetchState.progress, { comments: '2026-10-22T11:59:00Z', inlineComments: '2026-10-22T11:58:00Z' });
@@ -218,23 +218,26 @@ test('validation failures retain their external inputs and do not create false e
   clock.set('2030-01-01T00:00:00Z');
   store.prune(clock.now(), 1);
   assert.equal(store.failedInputCount('A'), 1);
-  assert.equal(store.staged('A').filter(batch => !batch.data.processed).length, 1);
+  assert.equal(store.staged('A').length, 1);
 });
 
 test('transaction failure after outbox insertion rolls back decisions and recovers from unchanged upstream', async t => {
   const { directory, store, monitor } = await setup(t);
+  const rawId = store.rawInput('A', 'comments', comment, comment.occurredAt);
   const db = new Database(join(directory, 'state.sqlite'));
   try {
-    db.exec("CREATE TRIGGER fail_delivery AFTER INSERT ON notifications BEGIN SELECT RAISE(ABORT, 'injected persistence failure'); END");
-    await assert.rejects(monitor.observe(batch(A, [comment])), /injected persistence failure/);
+    db.exec("CREATE TRIGGER fail_delivery BEFORE DELETE ON observations BEGIN SELECT RAISE(ABORT, 'injected persistence failure'); END");
+    await assert.rejects(monitor.observe({ ...batch(A, [comment]), rawIds: [rawId] }), /injected persistence failure/);
     assert.equal(store.activities('A').length, 0);
     assert.equal(store.notifications().length, 0);
-    assert.equal(store.staged('A').filter(batch => !batch.data.processed).length, 1);
+    assert.equal(store.staged('A').length, 1);
+    assert.equal(store.rawInputs('A')[0]!.processed, false);
     db.exec('DROP TRIGGER fail_delivery');
     await monitor.observe({ ...batch(), sources: Object.fromEntries(Object.keys(completeSources).map(source => [source, 'unchanged'])) });
     assert.equal(store.activities('A').length, 1);
     assert.equal(store.notifications().length, 1);
-    assert.equal(store.staged('A').filter(batch => !batch.data.processed).length, 0);
+    assert.equal(store.staged('A').length, 0);
+    assert.equal(store.rawInputs('A')[0]!.processed, true);
   } finally { db.close(); }
 });
 
@@ -251,7 +254,7 @@ test('untrack/retrack invalidates in-flight classification and silently recovers
   assert.equal(store.notifications().length, 0);
   await monitor.observe(batch());
   assert.equal(store.activities('A')[0]!.decision, 'baseline');
-  assert.equal(store.staged('A').filter(batch => !batch.data.processed).length, 0);
+  assert.equal(store.staged('A').length, 0);
 });
 
 test('stale in-flight detail cannot overwrite newer discovery head or manual preference', async t => {
@@ -271,7 +274,7 @@ test('stale in-flight detail cannot overwrite newer discovery head or manual pre
   assert.equal(store.activities('A')[0]!.event.id, 'c');
 });
 
-test('closure uses external merge time, strict grace expiry and unchanged origin on automatic reopening', async t => {
+test('closure uses external merge time and strict grace expiry; discovery preserves tracking preferences', async t => {
   const { monitor, store, clock } = await setup(t);
   monitor.track({ ...A, state: 'merged', closedAt: '2026-10-21T12:00:00Z', mergedAt: '2026-10-20T12:00:00Z' }, 'discovery');
   monitor.reconcile();
@@ -282,7 +285,6 @@ test('closure uses external merge time, strict grace expiry and unchanged origin
   assert.deepEqual(monitor.select('grace'), []);
   monitor.track(A, 'discovery');
   assert.equal(store.pr('A')!.tracked, true);
-  assert.equal(store.pr('A')!.origin, 'manual');
   assert.equal(store.pr('A')!.baselineComplete, true);
   monitor.untrack('A');
   monitor.track(A, 'discovery');
@@ -505,7 +507,7 @@ test('malformed job ownership is retained without poisoning a later valid retry'
   } });
   await assert.rejects(monitor.poll('A', (pr, signal) => collector.collect(pr, signal)), /does not belong/);
   assert.equal(store.failedInputCount('A'), 1);
-  assert.equal(store.staged('A').filter(batch => !batch.data.processed).length, 1);
+  assert.equal(store.staged('A').length, 1);
   invalid = false;
   await monitor.poll('A', (pr, signal) => collector.collect(pr, signal));
   assert.equal(ciSummary(store.pr('A')!.ci.h1).counts.failing, 1);

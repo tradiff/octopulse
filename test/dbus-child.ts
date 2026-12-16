@@ -72,7 +72,7 @@ try {
   await assert.rejects(call(traySender, '/MenuBar', 'com.canonical.dbusmenu', 'GetProperty', 'is', [99, 'label']));
   await call(traySender, '/MenuBar', 'com.canonical.dbusmenu', 'Event', 'isvu', [3, 'clicked', new Variant('s', ''), 0]);
   await wait(() => quit === 1);
-  const intent = Intent.parse({ prId: 'synthetic', kind: 'immediate', events: [], title: 'Synthetic approval', body: '<b>Inert content</b>',
+  const intent = Intent.parse({ prId: 'synthetic', kind: 'activity', events: [], title: 'Synthetic approval', body: '<b>Inert content</b>',
     destination: 'https://github.com/acme/widget/pull/7', expiryMs: 0, sound: 'approval' });
   assert.equal(await desktop.submit(intent, signal), 'sent');
   const args = notifications.messages[0]!;

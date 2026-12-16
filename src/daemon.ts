@@ -27,7 +27,7 @@ export async function runDaemon(options: ReturnType<typeof daemonOptions>, shutd
   let application: Awaited<ReturnType<typeof startApplication>> | undefined;
   let tray: Awaited<ReturnType<typeof startTray>> | undefined;
   try {
-    application = await startApplication(undefined, options.profile, clock, (store, login) => {
+    application = await startApplication(options.profile, clock, (store, login) => {
       desktop ??= new LinuxDesktop(store, login, options.profile, clock, { address: environment.DBUS_SESSION_BUS_ADDRESS ?? '', instance: options.instance },
         message => application?.logs.write('warn', message));
       return desktop;

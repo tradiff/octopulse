@@ -114,9 +114,6 @@ export async function listenLocal(app: LocalApplication, port: number) {
         case '/api/me': conditional(request, response, url, () => ({ login: app.login, teams: app.teams, actionToken: token, monitoring: app.monitoring,
           hiddenGithubOwners: app.settings?.effective().display.hidden_github_owners ?? [] })); return;
         case '/api/monitoring': conditional(request, response, url, () => app.monitoring ?? { state: 'ready', since: null }); return;
-        case '/api/tracked-pull-requests':
-        case '/api/inactive-pull-requests':
-          send(response, 200, app.store.prs().filter(pr => pr.tracked === (url.pathname === '/api/tracked-pull-requests')).map(pr => pr.snapshot)); return;
         case '/api/pull-request-timeline':
           conditional(request, response, url, () => pullRequests(app.store, app.monitor, url.searchParams),
             JSON.stringify([app.store.changeToken(), app.monitor.user, app.monitor.teams])); return;

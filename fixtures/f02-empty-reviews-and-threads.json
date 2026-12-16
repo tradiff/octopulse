@@ -23,9 +23,9 @@
     { "action": "expect", "state": {
       "providerCalls": [],
       "prs": { "A": { "activities": [
-        { "key": "review:formal", "visible": true, "delivery": "bundle" },
+        { "key": "review:formal", "visible": true, "decision": "eligible" },
         { "key": "review:ordinary", "visible": false, "decision": "redundant_wrapper" },
-        { "key": "inline_comment:formal-inline", "delivery": "bundle" }, { "key": "inline_comment:inline", "delivery": "bundle" }
+        { "key": "inline_comment:formal-inline", "decision": "eligible" }, { "key": "inline_comment:inline", "decision": "eligible" }
       ] } },
       "notifications": [{ "events": ["review:formal", "inline_comment:formal-inline", "inline_comment:inline"], "sound": "approval", "expiryMs": 0 }]
     } },

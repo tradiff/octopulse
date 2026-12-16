@@ -21,7 +21,7 @@
     { "action": "clock", "at": "2026-10-22T12:16:02Z" }, { "action": "tick" },
     { "action": "expect", "state": { "polls": [{ "prId": "A" }, { "prId": "A" }, { "prId": "A" }, { "prId": "B" }, { "prId": "A" }, { "prId": "B" }], "schedule": { "grace": "2026-10-22T12:31:02.000Z" } } },
     { "action": "restart" },
-    { "action": "expect", "state": { "prs": { "B": { "graceUntil": "2026-10-27T12:00:00.000Z", "origin": "manual" } } } },
+    { "action": "expect", "state": { "prs": { "B": { "graceUntil": "2026-10-27T12:00:00.000Z" } } } },
     { "action": "stop" }, { "action": "clock", "at": "2026-10-22T13:00:00Z" }, { "action": "tick" },
     { "action": "expect", "state": { "polls": [{}, {}, {}, {}, {}, {}] } }
   ]

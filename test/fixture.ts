@@ -13,6 +13,9 @@ import { Scheduler } from '../src/scheduler.js';
 import { Collector } from '../src/collector.js';
 import { readable } from '../src/presentation.js';
 import { notificationHistory, pullRequests } from '../src/views.js';
+import { Profile } from '../src/profile.js';
+import { Settings } from '../src/settings.js';
+import { openRuntime } from '../src/runtime.js';
 
 export const completeSources = {
   comments: 'complete', reviews: 'complete', inlineComments: 'complete',
@@ -94,6 +97,18 @@ export async function temporaryProfile(): Promise<string> {
   return mkdtemp(join(base, 'octopulse-replay-'));
 }
 
+export function configureProfile(directory: string, input: unknown): void {
+  const profile = new Profile(directory);
+  try { new Settings(profile.store, {}).update(input); }
+  finally { profile.close(); }
+}
+
+export async function startRuntime(...args: Parameters<typeof openRuntime>) {
+  const runtime = openRuntime(...args);
+  try { await runtime.initialize(); return runtime; }
+  catch (error) { await runtime.stop(); throw error; }
+}
+
 // Objects assert named logical fields; arrays assert exact length and order.
 export function match(actual: unknown, expected: unknown, path = 'state'): void {
   if (Array.isArray(expected)) {
@@ -159,17 +174,17 @@ export async function replay(input: unknown): Promise<{
     return {
       prs: Object.fromEntries(store.prs().map(pr => [pr.snapshot.id, {
         tracked: pr.tracked, manualUntracked: pr.manualUntracked, baselineComplete: pr.baselineComplete,
-        graceUntil: pr.graceUntil, origin: pr.origin, head: pr.snapshot.head,
+        graceUntil: pr.graceUntil, head: pr.snapshot.head,
         ci: ciSummary(pr.snapshot.head ? pr.ci[pr.snapshot.head] : undefined),
         progress: pr.fetchState.progress, failedInputs: store.failedInputCount(pr.snapshot.id),
         ...monitor.responsibility(pr),
         activities: store.activities(pr.snapshot.id).map(activity => ({
           key: eventKey(activity.event), kind: activity.event.kind, body: activity.event.body,
-          actorType: activity.actorType, decision: activity.decision, delivery: activity.delivery,
+          actorType: activity.actorType, decision: activity.decision,
           classification: activity.classification, visible: activity.visible,
         })),
-        pendingObservations: store.staged(pr.snapshot.id).filter(batch => !batch.data.processed).length,
-        rawEvents: store.staged(pr.snapshot.id).flatMap(batch => batch.data.observation.events.map(eventKey)),
+        pendingObservations: store.staged(pr.snapshot.id).length,
+        pendingEvents: store.staged(pr.snapshot.id).flatMap(batch => batch.data.observation.events.map(eventKey)),
       }])),
       notifications: store.notifications().map(({ id, data }) => ({
         ...data.intent, status: data.status, attempts: data.attempts, nextAttemptAt: data.nextAttemptAt,

@@ -1,7 +1,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { crc32, deflateSync } from 'node:zlib';
+import sharp from 'sharp';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { webFixture } from './web-fixture.js';
@@ -37,19 +37,11 @@ try {
   tray = await startTray(fixture.local.origin, stop, console.log);
   const avatar = 'https://synthetic.invalid/octopulse-avatar.png';
   await mkdir(join(fixture.directory, 'avatars'), { recursive: true, mode: 0o700 });
-  const pngChunk = (type: string, data: Buffer) => {
-    const result = Buffer.alloc(data.length + 12); result.writeUInt32BE(data.length); result.write(type, 4); data.copy(result, 8);
-    result.writeUInt32BE(crc32(result.subarray(4, result.length - 4)), result.length - 4); return result;
-  };
-  const size = 512;
-  const header = Buffer.alloc(13); header.writeUInt32BE(size); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6;
-  const pixels = Buffer.alloc(size * (size * 4 + 1));
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) pixels.set([32, 150, 170, 255], y * (size * 4 + 1) + 1 + x * 4);
-  await writeFile(join(fixture.directory, 'avatars', `${createHash('sha256').update(avatar).digest('hex')}.image`),
-    Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', header), pngChunk('IDAT', deflateSync(pixels)), pngChunk('IEND', Buffer.alloc(0))]));
+  await writeFile(join(fixture.directory, 'avatars', `${createHash('sha256').update(avatar).digest('hex')}.18.png`),
+    await sharp({ create: { width: 18, height: 18, channels: 4, background: '#2096aa' } }).png().toBuffer());
   await fixture.monitor.observe({ snapshot: { ...fixture.store.pr('A')!.snapshot, authorAvatar: avatar }, sources: completeSources,
     events: [Event.parse({ source: 'review', id: 'smoke-approval', kind: 'approval', actor: { login: 'bea', avatar }, occurredAt: fixture.clock.now(), body: 'Synthetic desktop approval' })] });
-  const base = Intent.parse({ prId: 'A', kind: 'immediate', events: ['review:smoke-approval'], title: 'Octopulse isolated smoke — approval',
+  const base = Intent.parse({ prId: 'A', kind: 'activity', events: ['review:smoke-approval'], title: 'Octopulse isolated smoke — approval',
     body: 'bea: ✅ approval: Synthetic approval. This notification is sticky. Click to record the PR destination.',
     destination: 'https://github.com/acme/widget/pull/7', expiryMs: 0, sound: 'approval' });
   const sticky = await desktop.submit(base, shutdown.signal);

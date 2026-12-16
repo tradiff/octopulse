@@ -20,12 +20,12 @@ import { MonitoringHealth } from './monitoring-health.js';
 
 export type RuntimeDesktop = Desktop | ((store: Store, login: string) => Desktop);
 
-export function openRuntime(initial: Config | undefined, directory: string, clock: Clock, desktop: RuntimeDesktop, signal: AbortSignal, fetch: Fetch = globalThis.fetch,
+export function openRuntime(directory: string, clock: Clock, desktop: RuntimeDesktop, signal: AbortSignal, fetch: Fetch = globalThis.fetch,
   environment: NodeJS.ProcessEnv = {}) {
   const profile = new Profile(directory);
   try {
     const store = profile.store;
-    const settings = new Settings(store, initial, environment);
+    const settings = new Settings(store, environment);
     let config = settings.effective();
     const logs = new Diagnostics(join(directory, 'logs'), clock, config.logging.level, config.logging.retention,
       [config.github.token, config.system_one?.api_key ?? '']);
@@ -124,12 +124,6 @@ export function openRuntime(initial: Config | undefined, directory: string, cloc
   } catch (error) { profile.close(); throw error; }
 }
 
-export async function startRuntime(config: Config, directory: string, clock: Clock, desktop: RuntimeDesktop, signal: AbortSignal, fetch: Fetch = globalThis.fetch) {
-  const runtime = openRuntime(config, directory, clock, desktop, signal, fetch);
-  try { await runtime.initialize(); return runtime; }
-  catch (error) { await runtime.stop(); throw error; }
-}
-
 async function connectRuntime(config: Config, profile: Profile, logs: Diagnostics, clock: Clock, desktop: RuntimeDesktop, signal: AbortSignal, fetch: Fetch, health: MonitoringHealth) {
   const store = profile.store;
   // Avoid a permanently wedged HTTP/2 session in Node's shared fetch dispatcher.
@@ -143,8 +137,8 @@ async function connectRuntime(config: Config, profile: Profile, logs: Diagnostic
   try {
     const login = canonical(await github.identity(signal));
     phase = 'profile identity binding';
-    const initialized = store.metadata('login') === login && store.metadata('discoveryComplete') !== undefined
-      && z.array(z.string()).parse(JSON.parse(store.metadata('reviewRefreshPending') ?? '[]')).length === 0;
+    const pending = z.array(z.string()).parse(JSON.parse(store.metadata('reviewRefreshPending') ?? '[]'));
+    const initialized = store.metadata('login') === login && store.metadata('discoveryComplete') !== undefined && pending.length === 0;
     const baseline = store.bindIdentity(login, clock.now());
     let teams: string[] = [];
     try {
@@ -175,13 +169,11 @@ async function connectRuntime(config: Config, profile: Profile, logs: Diagnostic
         }, signal);
         signal.throwIfAborted();
         store.setMetadata('discoveryComplete', clock.now());
-        store.setMetadata('discoveryStatus', 'ready');
         if (degraded) logs.write('info', 'Discovery recovered');
         degraded = false;
       } catch (error) {
         signal.throwIfAborted();
         degraded = true;
-        store.setMetadata('discoveryStatus', 'degraded');
         throw error;
       }
     };
@@ -195,7 +187,6 @@ async function connectRuntime(config: Config, profile: Profile, logs: Diagnostic
     }
     signal.throwIfAborted();
     phase = 'review-target upgrade refresh';
-    const pending = z.array(z.string()).parse(JSON.parse(store.metadata('reviewRefreshPending') ?? '[]'));
     for (const id of [...pending]) {
       const pr = store.pr(id);
       if (!pr) throw new Error('Upgrade references a missing pull request');

@@ -7,11 +7,10 @@ import { listenLocal } from '../src/server.js';
 import { Activity, Event, Snapshot } from '../src/model.js';
 import { ActivityCursor } from '../src/store.js';
 import { startApplication } from '../src/application.js';
-import { Config } from '../src/config.js';
 import { Profile } from '../src/profile.js';
 import { readFile, rm } from 'node:fs/promises';
 import { webFixture } from './web-fixture.js';
-import { completeSources, temporaryProfile, VirtualClock, RecordingDesktop } from './fixture.js';
+import { completeSources, configureProfile, temporaryProfile, VirtualClock, RecordingDesktop } from './fixture.js';
 import type { RefreshStatus } from '../src/scheduler.js';
 import { desktopActivity } from '../src/presentation.js';
 
@@ -97,7 +96,6 @@ test('history preserves full event text and saved order while desktop excerpts s
   assert.equal(record.presentation!.updates[0]!.actor!.avatar, 'https://example.com/bea.png');
   assert.equal(record.presentation!.updates[0]!.text, events[0]!.body.trim());
   assert.ok(desktopActivity(events).updates[0]!.text.length <= 42);
-  assert.deepEqual(record.decisions, ['eligible', 'eligible']);
   store.insertNotification({ ...saved, createdAt: '2026-10-23T13:00:00Z', intent: { ...saved.intent, events: ['issue_comment:history-comment'] } });
   const single = notificationHistory(store, new URLSearchParams()).items[0]!;
   assert.equal(single.presentation!.updates[0]!.text, events[0]!.body.trim());
@@ -113,7 +111,7 @@ test('notification history renders source Markdown with the PR comment sanitizer
   const saved = fixture.store.notifications()[0]!.data;
   const activity = Activity.parse({ event: { source: 'issue_comment', id: 'history-markdown', kind: 'comment', occurredAt: fixture.clock.now(),
     body: '**Keep cancellation** and `retry()`\n\n- First item\n- [ ] Pending\n\n[Guide](docs/retries.md)\n\n```ts\nconst retry = true;\n```\n\n<script>alert(1)</script><img src="javascript:alert(1)" onerror="alert(1)" alt="unsafe">' },
-    observedAt: fixture.clock.now(), actorType: 'human_other', decision: 'eligible', delivery: 'immediate', classification: null, visible: true });
+    observedAt: fixture.clock.now(), actorType: 'human_other', decision: 'eligible', classification: null, visible: true });
   fixture.store.saveActivity(saved.intent.prId, activity);
   fixture.store.insertNotification({ ...saved, createdAt: '2026-10-24T12:00:00Z', intent: { ...saved.intent, events: ['issue_comment:history-markdown'] } });
   const html = notificationHistory(fixture.store, new URLSearchParams()).items[0]!.presentation!.updates[0]!.bodyHtml;
@@ -129,7 +127,7 @@ test('notification lag uses the earliest GitHub event and original successful de
   const { store } = fixture;
   const saved = store.notifications()[0]!.data;
   const early = Activity.parse({ event: { source: 'issue_comment', id: 'lag-early', kind: 'comment', occurredAt: '2026-10-23T12:58:00+01:00', body: 'Earlier event' },
-    observedAt: '2026-10-23T11:59:00Z', actorType: 'human_other', decision: 'eligible', delivery: 'bundle', classification: null, visible: true });
+    observedAt: '2026-10-23T11:59:00Z', actorType: 'human_other', decision: 'eligible', classification: null, visible: true });
   const late = Activity.parse({ ...early, event: { ...early.event, id: 'lag-late', occurredAt: '2026-10-23T11:59:40Z' }, observedAt: '2026-10-23T11:59:50Z' });
   for (const activity of [late, early]) store.saveActivity(saved.intent.prId, activity);
   const data = { ...saved, createdAt: '2026-10-23T12:00:00Z', status: 'sent' as const, deliveredAt: '2026-10-23T12:00:10Z',
@@ -158,7 +156,7 @@ test('notification lag explains pending, missing, local CI and inconsistent-cloc
   const { store } = fixture;
   const saved = store.notifications()[0]!.data;
   const activity = Activity.parse({ event: { source: 'issue_comment', id: 'lag-source', kind: 'comment', occurredAt: '2026-10-23T11:59:00Z' },
-    observedAt: '2026-10-23T11:59:30Z', actorType: 'human_other', decision: 'eligible', delivery: 'immediate', classification: null, visible: true });
+    observedAt: '2026-10-23T11:59:30Z', actorType: 'human_other', decision: 'eligible', classification: null, visible: true });
   store.saveActivity(saved.intent.prId, activity);
   store.saveActivity(saved.intent.prId, { ...activity, event: Event.parse({ source: 'ci', id: 'lag-ci', kind: 'ci_success', occurredAt: activity.observedAt }) });
   const data = { ...saved, createdAt: '2026-10-23T12:00:00Z', status: 'pending' as const, deliveredAt: null,
@@ -215,7 +213,7 @@ test('activity is fetched separately in visible, ordered pages without parsing f
   });
   t.mock.method(store, 'activities', () => { throw new Error('Unbounded activity read'); });
   const summary = pullRequests(store, monitor, new URLSearchParams()).items[0]!;
-  assert.equal(summary.activityCount, 123); assert.equal(summary.latestAt, '2026-10-23T12:00:00Z');
+  assert.equal(summary.latestAt, '2026-10-23T12:00:00Z');
   assert.doesNotMatch(JSON.stringify(summary), /On demand only|bodyHtml|timeline/);
   const first = await (await fetch(fixture.local.origin + '/api/pull-requests/A/activity')).json() as ReturnType<typeof pullRequestActivity>;
   assert.equal(first.items.length, 50); assert.equal(first.total, 123); assert.ok(first.nextCursor);
@@ -298,7 +296,6 @@ test('local routes, HEAD, mutation statuses, validation and same-origin protecti
   fixture.desktop.results = ['transient'];
   assert.equal((await fetch(origin + '/api/notification-records/1/resend', { method: 'POST', headers, body: '{}' })).status, 500);
   assert.equal((await fetch(origin + '/api/notification-records/1/resend', { method: 'POST', headers, body: '{}' })).status, 200);
-  assert.equal((await (await fetch(origin + '/api/inactive-pull-requests')).json() as { id: string }[]).some(pr => pr.id === 'A'), true);
   const before = fixture.trackCount(); await fetch(origin + '/api/pull-request-timeline'); await fetch(origin + '/api/notification-history'); assert.equal(fixture.trackCount(), before);
   const badHost = await new Promise<number>(resolve => { const req = request(origin + '/health', { headers: { Host: 'evil.example' } }, res => { res.resume(); resolve(res.statusCode!); }); req.end(); });
   assert.equal(badHost, 403);
@@ -362,12 +359,12 @@ test('local mutation size limit rejects an otherwise valid tracking request', as
 test('application composition releases ownership on listen failure and shutdown', async t => {
   const fixture = await webFixture(); t.after(() => fixture.close());
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
-  const config = Config.parse({ github: { token: 'synthetic' } });
+  configureProfile(directory, { github: { token: 'synthetic' } });
   const clock = new VirtualClock('2026-10-22T12:00:00Z');
   const transport = async (url: string) => Response.json(url.endsWith('/user') ? { login: 'alex' } : url.includes('/user/teams') ? [] : { total_count: 0, incomplete_results: false, items: [] });
-  await assert.rejects(startApplication(config, directory, clock, new RecordingDesktop(), new AbortController().signal, Number(new URL(fixture.local.origin).port), transport), /EADDRINUSE/);
+  await assert.rejects(startApplication(directory, clock, new RecordingDesktop(), new AbortController().signal, Number(new URL(fixture.local.origin).port), transport), /EADDRINUSE/);
   const released = new Profile(directory); released.close();
-  const app = await startApplication(config, directory, clock, new RecordingDesktop(), new AbortController().signal, 0, transport);
+  const app = await startApplication(directory, clock, new RecordingDesktop(), new AbortController().signal, 0, transport);
   t.after(() => app.stop());
   await app.initialize();
   assert.equal(app.profile.store.metadata('discoveryComplete'), clock.now());

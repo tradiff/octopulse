@@ -154,7 +154,7 @@ export class Collector {
       return observation;
     } catch (error) {
       this.store.failedInput(pr.snapshot.id, 'incomplete-collection', { pages: fetchState.pages, lastResponse }, this.clock.now());
-      this.store.stage(pr.snapshot.id, { observation, generation: pr.generation, observedAt: this.clock.now(), processed: false });
+      this.store.stage(pr.snapshot.id, { observation, generation: pr.generation, observedAt: this.clock.now() });
       throw error;
     }
   }

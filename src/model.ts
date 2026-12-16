@@ -27,7 +27,6 @@ export const Snapshot = z.strictObject({
   closedAt: Instant.nullable().default(null),
   mergedAt: Instant.nullable().default(null),
   authorAvatar: z.url().nullable().default(null),
-  base: z.string().nullable().default(null),
   mergeStatus: z.string().nullable().default(null),
 });
 export const Event = z.strictObject({
@@ -115,7 +114,6 @@ export const PullRequest = z.strictObject({
   completeSources: z.array(z.enum(sourceNames)),
   reviewAlertAt: Instant.nullable(),
   reviews: z.array(Review),
-  origin: z.enum(['manual', 'discovery']).default('manual'),
   revision: z.number().int().nonnegative().default(0),
   recordedAt: Instant.nullable().default(null),
   graceUntil: Instant.nullable().default(null),
@@ -131,13 +129,12 @@ export const Activity = z.strictObject({
     'baseline', 'self', 'bot_non_owned', 'commit_timeline_only', 'review_request_ineligible',
     'superseded_request', 'redundant_wrapper', 'redundant_close', 'classified_suppress', 'non_owned_ci', 'eligible',
   ]),
-  delivery: z.enum(['none', 'immediate', 'bundle']),
   classification: Classification.nullable(),
   visible: z.boolean(),
 });
 export const Intent = z.strictObject({
   prId: z.string(),
-  kind: z.enum(['immediate', 'bundled', 'monitoring']),
+  kind: z.enum(['activity', 'monitoring']),
   events: z.array(z.string()),
   title: z.string(),
   body: z.string(),
@@ -166,7 +163,6 @@ export const Staged = z.strictObject({
   observation: Observation,
   generation: z.number().int(),
   observedAt: Instant,
-  processed: z.boolean(),
 });
 
 export type Event = z.infer<typeof Event>;

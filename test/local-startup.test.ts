@@ -4,18 +4,18 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { startApplication } from '../src/application.js';
-import { Config } from '../src/config.js';
 import { Monitor } from '../src/monitor.js';
 import { Snapshot } from '../src/model.js';
 import { Profile } from '../src/profile.js';
-import { completeSources, RecordingDesktop, temporaryProfile, VirtualClock } from './fixture.js';
+import { completeSources, configureProfile, RecordingDesktop, temporaryProfile, VirtualClock } from './fixture.js';
 
 const T = '2026-10-23T12:00:00.000Z';
-const config = Config.parse({ github: { token: 'synthetic-local-startup' } });
+const config = { github: { token: 'synthetic-local-startup' } };
 const emptySearch = () => Response.json({ total_count: 0, incomplete_results: false, items: [] });
 
 test('saved PRs, activity, notification history, identity and teams serve while GitHub identity is blocked', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, config);
   const clock = new VirtualClock(T);
   const profile = new Profile(directory);
   profile.store.bindIdentity('alex', T);
@@ -29,7 +29,7 @@ test('saved PRs, activity, notification history, identity and teams serve while 
   await monitor.stop(); profile.close();
   const requests: string[] = [];
   const desktop = new RecordingDesktop();
-  const app = await startApplication(config, directory, clock, desktop, new AbortController().signal, 0, async url => {
+  const app = await startApplication(directory, clock, desktop, new AbortController().signal, 0, async url => {
     requests.push(url);
     return new Promise<Response>(() => {});
   });
@@ -61,6 +61,7 @@ test('saved PRs, activity, notification history, identity and teams serve while 
 
 test('fresh local health is listening before the first GitHub request, then background initialization completes', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, config);
   const reservation = createServer(); reservation.listen(0, '127.0.0.1'); await once(reservation, 'listening');
   const address = reservation.address(); assert.ok(address && typeof address !== 'string');
   const port = address.port;
@@ -69,7 +70,7 @@ test('fresh local health is listening before the first GitHub request, then back
   const gate = new Promise<void>(resolve => { release = resolve; });
   t.after(release);
   let healthBeforeIdentity = false;
-  const app = await startApplication(config, directory, new VirtualClock(T), new RecordingDesktop(), new AbortController().signal, port, async url => {
+  const app = await startApplication(directory, new VirtualClock(T), new RecordingDesktop(), new AbortController().signal, port, async url => {
     if (url.endsWith('/user')) {
       healthBeforeIdentity = (await fetch(`http://127.0.0.1:${port}/health`)).status === 200;
       await gate;
@@ -92,11 +93,12 @@ test('fresh local health is listening before the first GitHub request, then back
 
 test('identity failure leaves saved data available and background initialization can retry without restarting', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, config);
   const profile = new Profile(directory); profile.store.bindIdentity('alex', T); profile.close();
   let login = 'different';
   const clock = new VirtualClock(T);
   const requests: string[] = [];
-  const app = await startApplication(config, directory, clock, new RecordingDesktop(), new AbortController().signal, 0, async url => {
+  const app = await startApplication(directory, clock, new RecordingDesktop(), new AbortController().signal, 0, async url => {
     requests.push(url);
     if (url.endsWith('/user')) return Response.json({ login });
     if (url.includes('/user/teams')) return Response.json([]);
@@ -116,8 +118,9 @@ test('identity failure leaves saved data available and background initialization
 
 test('shutdown drains local request handlers before closing their profile', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, config);
   const profile = new Profile(directory); profile.store.bindIdentity('alex', T); profile.close();
-  const app = await startApplication(config, directory, new VirtualClock(T), new RecordingDesktop(), new AbortController().signal, 0,
+  const app = await startApplication(directory, new VirtualClock(T), new RecordingDesktop(), new AbortController().signal, 0,
     async () => new Promise<Response>(() => {}));
   t.after(() => app.stop());
   let release!: () => void;

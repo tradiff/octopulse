@@ -13,7 +13,7 @@ const Detail = z.object({
   id: Id, number: z.number().int().positive(), title: z.string(), user: User,
   state: z.enum(['open', 'closed']), draft: z.boolean(), merged_at: Instant.nullable(), closed_at: Instant.nullable(), updated_at: Instant,
   head: z.object({ sha: z.string().min(1) }),
-  base: z.object({ ref: z.string(), repo: z.object({ full_name: z.string() }) }),
+  base: z.object({ repo: z.object({ full_name: z.string() }) }),
   requested_reviewers: z.array(User), requested_teams: z.array(Team), mergeable_state: z.string().nullable().optional(),
 });
 function actor(value: unknown): z.infer<typeof Actor> | null {
@@ -32,7 +32,7 @@ export function githubSnapshot(input: unknown, number: number): Snapshot {
   return Snapshot.parse({
     id: pr.id, repository: pr.base.repo.full_name, number: pr.number, title: pr.title, author: pr.user.login,
     state: pr.merged_at ? 'merged' : pr.state, draft: pr.draft,
-    head: pr.head.sha, base: pr.base.ref, authorAvatar: pr.user.avatar_url ?? null, mergeStatus: pr.mergeable_state ?? null,
+    head: pr.head.sha, authorAvatar: pr.user.avatar_url ?? null, mergeStatus: pr.mergeable_state ?? null,
     updatedAt: pr.updated_at, closedAt: pr.closed_at, mergedAt: pr.merged_at,
     requestedReviewers: pr.requested_reviewers.map(user => user.login), requestedTeams: pr.requested_teams.map(team => teamKey(team, pr.base.repo.full_name)),
     requestedActors: pr.requested_reviewers.map(user => actor(user)),

@@ -2,12 +2,8 @@ import { z } from 'zod';
 import { Config } from './config.js';
 import type { Store } from './store.js';
 
-const Definition = Config.extend({
-  github: z.strictObject({ token: z.string().trim().default('') }).prefault({}),
-  system_one: Config.shape.system_one.unwrap().extend({ api_key: z.string().trim().default('') }).optional(),
-});
 const Secret = z.string().trim().min(1).refine(value => !value.includes('*'), 'Enter a complete key, not a masked preview');
-const Update = Definition.extend({
+const Update = Config.extend({
   github: z.strictObject({ token: Secret.nullable().optional() }),
   system_one: z.strictObject({ base_url: z.string(), model: z.string(), api_key: Secret.nullable().optional() }).nullable().optional(),
 });
@@ -38,15 +34,11 @@ export class Settings {
   private saved: Config;
   private readonly environmentToken: string;
 
-  constructor(private readonly store: Store, initial: Config | undefined, environment: NodeJS.ProcessEnv) {
+  constructor(private readonly store: Store, environment: NodeJS.ProcessEnv) {
     this.environmentToken = environment.GITHUB_TOKEN?.trim() ?? '';
     const existing = store.metadata('settings');
-    if (existing !== undefined) this.saved = Definition.parse(JSON.parse(existing));
-    else {
-      this.saved = initial ?? Definition.parse({});
-      if (this.saved.github.token === this.environmentToken) this.saved = { ...this.saved, github: { ...this.saved.github, token: '' } };
-      this.persist(this.saved);
-    }
+    this.saved = Config.parse(existing === undefined ? {} : JSON.parse(existing));
+    if (existing === undefined) this.persist(this.saved);
   }
 
   private persist(config: Config): void {
@@ -80,7 +72,7 @@ export class Settings {
     const merged = { ...body as object, github: { ...input.github, token: token === this.environmentToken ? '' : token },
       system_one: input.system_one ? { ...input.system_one,
         api_key: input.system_one.api_key === null ? '' : input.system_one.api_key ?? this.saved.system_one?.api_key ?? '' } : undefined };
-    const next = Definition.safeParse(merged);
+    const next = Config.safeParse(merged);
     if (!next.success) throw new Error('Invalid settings. Check durations, provider URL, and required credentials.');
     this.persist(next.data);
     this.saved = next.data;

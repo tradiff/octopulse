@@ -36,18 +36,18 @@ export class Monitor {
       const pr = PullRequest.parse({
         snapshot, tracked: true, manualUntracked: false, generation: (old?.generation ?? 0) + 1,
         baselineComplete: false, completeSources: [], reviewAlertAt: null, reviews: old?.reviews ?? [],
-        origin, revision: (old?.revision ?? 0) + 1, ci: old?.ci ?? {},
+        revision: (old?.revision ?? 0) + 1, ci: old?.ci ?? {},
       });
       this.save(pr);
       for (const batch of this.store.staged(snapshot.id)) {
-        if (!batch.data.processed) this.store.saveStaged(batch.id, { ...batch.data, generation: pr.generation });
+        this.store.saveStaged(batch.id, { ...batch.data, generation: pr.generation });
       }
       if (this.currentRequest(snapshot) && !this.own(pr)) {
         const event: Event = {
           source: 'timeline', id: `current-review:${pr.generation}`, kind: 'review_requested',
           occurredAt: this.clock.now(), actor: null, body: '', targetUser: this.user,
         };
-        this.prepare(pr, [event], 'immediate', []);
+        this.prepare(pr, [event], []);
         pr.reviewAlertAt = this.clock.now();
         this.save(pr);
       }
@@ -88,7 +88,7 @@ export class Monitor {
         if (observation.snapshot.id !== prId || observation.snapshot.number !== pr.snapshot.number) throw new Error('Mismatched pull request detail');
         const current = this.requirePr(prId);
         if (this.stopped || current.generation !== pr.generation || current.revision !== pr.revision) {
-          this.store.stage(prId, { observation, generation: pr.generation, observedAt: this.clock.now(), processed: false });
+          this.store.stage(prId, { observation, generation: pr.generation, observedAt: this.clock.now() });
           return;
         }
         await this.process(observation, pr.generation);
@@ -123,7 +123,7 @@ export class Monitor {
     const pr = this.requirePr(observation.snapshot.id);
     if (pr.generation !== generation || !this.eligible(pr)) return;
     if (pr.snapshot.updatedAt && observation.snapshot.updatedAt && Date.parse(observation.snapshot.updatedAt) < Date.parse(pr.snapshot.updatedAt)) {
-      this.store.stage(pr.snapshot.id, { observation, generation, observedAt: this.clock.now(), processed: false });
+      this.store.stage(pr.snapshot.id, { observation, generation, observedAt: this.clock.now() });
       return;
     }
     for (const source of sourceNames) {
@@ -147,7 +147,7 @@ export class Monitor {
     pr.completeSources = sourceNames.filter(source => pr.completeSources.includes(source) || observation.sources[source] === 'complete');
     this.store.transaction(() => {
       if (!unchanged) this.store.stage(pr.snapshot.id, {
-        observation, generation: pr.generation, observedAt: this.clock.now(), processed: false,
+        observation, generation: pr.generation, observedAt: this.clock.now(),
       });
       this.save(pr);
     });
@@ -191,7 +191,7 @@ export class Monitor {
     for (const { event, observedAt } of events) {
       const activity: Activity = {
         event, observedAt, actorType: this.actorType(event), decision: 'eligible',
-        delivery: 'bundle', classification: null, visible: true,
+        classification: null, visible: true,
       };
       const redundantWrapper = event.kind === 'review' && !readable(event.body) && linkedReviews.has(event.id);
       const redundantClose = event.kind === 'close' && event.actor
@@ -229,7 +229,6 @@ export class Monitor {
           }
         }
       }
-      if (activity.decision !== 'eligible') activity.delivery = 'none';
       decisions.push(activity);
     }
     this.store.transaction(() => {
@@ -237,8 +236,8 @@ export class Monitor {
       if (this.stopped || current.generation !== pr.generation || current.revision !== pr.revision || !this.eligible(current)) return;
       for (const activity of decisions) this.store.saveActivity(pr.snapshot.id, activity);
       const combined = [...history, ...decisions];
-      const bundled = decisions.filter(item => item.delivery === 'bundle').map(item => item.event);
-      if (bundled.length) this.prepare(pr, bundled, 'bundled', combined);
+      const eligible = decisions.filter(item => item.decision === 'eligible').map(item => item.event);
+      if (eligible.length) this.prepare(pr, eligible, combined);
       const reviewBatch = batches.findLast(batch => batch.data.observation.sources.reviews === 'complete');
       this.save({ ...pr, baselineComplete: true, mergeConflict, reviews: reviewBatch?.data.observation.reviews ?? pr.reviews,
         fetchState: observation.fetchState ?? pr.fetchState });
@@ -249,9 +248,7 @@ export class Monitor {
       }
       for (const batch of batches) {
         this.store.completeRaw(pr.snapshot.id, batch.data.observation.rawIds);
-        const completed = { ...batch.data.observation };
-        delete completed.fetchState;
-        this.store.saveStaged(batch.id, { ...batch.data, observation: completed, processed: true });
+        this.store.deleteStaged(batch.id);
       }
     });
   }
@@ -287,9 +284,9 @@ export class Monitor {
     await Promise.allSettled(this.processing.values());
   }
 
-  private prepare(pr: PullRequest, events: Event[], kind: 'immediate' | 'bundled', history: Activity[]): void {
+  private prepare(pr: PullRequest, events: Event[], history: Activity[]): void {
     this.store.insertNotification({
-      intent: intent(pr.snapshot, events, kind, this.user, history),
+      intent: intent(pr.snapshot, events, this.user, history),
       createdAt: this.clock.now(), preparedAt: this.clock.now(), status: 'pending',
       deliveredAt: null, attempts: 0, nextAttemptAt: this.clock.now(), runningAt: null, automatic: true, reason: null,
     });
@@ -330,7 +327,7 @@ export class Monitor {
     return {
       queue: this.own(pr) ? 'my-prs' : snapshot.state === 'open'
         && (requested.includes(canonical(this.user)) || snapshot.requestedTeams.some(team => this.teams.includes(team)))
-        ? 'needs-my-review' : 'review-requests',
+        ? 'needs-my-review' : 'review-requested',
       reviewers,
     };
   }

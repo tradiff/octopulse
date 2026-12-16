@@ -18,12 +18,11 @@ import { Collector } from '../src/collector.js';
 import { GitHub, githubSnapshot } from '../src/github.js';
 import { SystemOne } from '../src/system-one.js';
 import { Diagnostics } from '../src/diagnostics.js';
-import { startRuntime } from '../src/runtime.js';
 import { AvatarCache, DesktopAdapter, FreedesktopTransport } from '../src/desktop.js';
 import type { DesktopMessage } from '../src/desktop.js';
 import { requestJson } from '../src/http.js';
 import type { Fetch } from '../src/http.js';
-import { avatarPng, completeSources, RecordingDesktop, temporaryProfile, VirtualClock } from './fixture.js';
+import { avatarPng, completeSources, configureProfile, startRuntime, RecordingDesktop, temporaryProfile, VirtualClock } from './fixture.js';
 
 const T = '2026-10-22T12:00:00.000Z';
 const signal = () => new AbortController().signal;
@@ -63,7 +62,7 @@ test('settings defaults, duration aliases, URL roots, and secret-free validation
   }
   const store = new Store(':memory:');
   try {
-    const settings = new Settings(store, undefined, {});
+    const settings = new Settings(store, {});
     for (const input of ['', { github: { token: 7 } }, { github: { token: 'github-secret', typo: true } },
       { ...configInput, unknown: { key: 'provider-secret' } }, { ...configInput, timings: { tracked_poll_interval: 3 } },
       { ...configInput, logging: { level: 'trace' } },
@@ -174,6 +173,7 @@ test('GitHub wire collector preserves source namespaces, reviewers, teams, commi
 
 test('runtime uses a dedicated HTTP/1.1 GitHub dispatcher and closes it on shutdown', async t => {
   const directory = await temporaryProfile();
+  configureProfile(directory, configInput);
   const originalFetch = globalThis.fetch;
   const dispatchers: Agent[] = [];
   globalThis.fetch = async (input, init) => {
@@ -186,7 +186,7 @@ test('runtime uses a dedicated HTTP/1.1 GitHub dispatcher and closes it on shutd
     return emptySearch();
   };
   t.after(async () => { globalThis.fetch = originalFetch; await rm(directory, { recursive: true, force: true }); });
-  const runtime = await startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal());
+  const runtime = await startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal());
   try {
     assert.ok(dispatchers.length > 0);
     assert.ok(dispatchers.every(agent => agent === dispatchers[0]));
@@ -348,7 +348,7 @@ test('failed discovery drains in-flight details before rejecting and does not st
 test('startup resolves GitHub identity, team failure warns, discovery deduplicates and preserves manual untrack', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const clock = new VirtualClock(T);
-  const config = Config.parse(configInput);
+  configureProfile(directory, configInput);
   const calls: string[] = [];
   const fetch: Fetch = async input => {
     const url = new URL(input); calls.push(url.pathname);
@@ -359,14 +359,14 @@ test('startup resolves GitHub identity, team failure warns, discovery deduplicat
     ] });
     assert.equal(url.pathname, '/repos/acme/widget/pulls/7'); return json(wirePr);
   };
-  const runtime = await startRuntime(config, directory, clock, new RecordingDesktop(), signal(), fetch);
+  const runtime = await startRuntime(directory, clock, new RecordingDesktop(), signal(), fetch);
   assert.equal(runtime.login, 'alex'); assert.deepEqual(runtime.teams, []);
   assert.equal(calls.filter(path => path === '/repos/acme/widget/pulls/7').length, 1);
   assert.equal(runtime.profile.store.prs()[0]!.snapshot.id, '101');
   assert.equal(runtime.profile.store.metadata('discoveryComplete'), T);
   runtime.monitor.untrack('101');
   await runtime.stop(); await runtime.stop();
-  const restarted = await startRuntime(config, directory, clock, new RecordingDesktop(), signal(), fetch);
+  const restarted = await startRuntime(directory, clock, new RecordingDesktop(), signal(), fetch);
   assert.equal(restarted.profile.store.pr('101')!.manualUntracked, true);
   assert.equal(restarted.logs.read('warn').length, 2);
   await restarted.stop();
@@ -375,7 +375,8 @@ test('startup resolves GitHub identity, team failure warns, discovery deduplicat
 
 test('capped startup discovery fails after preserving successful PR details and releases ownership', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
-  await assert.rejects(startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal(), async input => {
+  configureProfile(directory, configInput);
+  await assert.rejects(startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal(), async input => {
     const url = new URL(input);
     if (url.pathname === '/user') return json({ login: 'alex' });
     if (url.pathname === '/user/teams') return json([]);
@@ -426,19 +427,53 @@ test('raw retention keeps unfinished and boundary payloads; schema version and i
   assert.deepEqual(store.rawInputs('101').map(item => item.id), [boundary, unfinished]);
   assert.equal(store.metadata('login'), 'alex');
   const db = new Database(join(directory, 'state.sqlite'));
-  assert.equal(db.pragma('user_version', { simple: true }), 1); db.close();
+  assert.equal(db.pragma('user_version', { simple: true }), 3); db.close();
 });
 
-test('fresh-schema upgrades preserve existing records and reject newer unknown schemas without downgrading', async t => {
+test('profile reopen preserves existing records and rejects newer unknown schemas without downgrading', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, 'state.sqlite');
   let store = new Store(path); const monitor = new Monitor(store, new VirtualClock(T), 'alex', [], T);
-  monitor.track(snapshot, 'manual'); monitor.untrack('101'); store.close();
-  let db = new Database(path); db.exec('DROP TABLE metadata; DROP TABLE raw_inputs; PRAGMA user_version = 0'); db.close();
-  store = new Store(path); assert.equal(store.pr('101')!.manualUntracked, true); store.bindIdentity('alex', T); store.close();
-  db = new Database(path); db.pragma('user_version = 99'); db.close();
+  monitor.track(snapshot, 'manual'); monitor.untrack('101'); store.bindIdentity('alex', T); store.close();
+  store = new Store(path); assert.equal(store.pr('101')!.manualUntracked, true); assert.equal(store.metadata('login'), 'alex'); store.close();
+  let db = new Database(path); db.pragma('user_version = 99'); db.close();
   assert.throws(() => new Store(path), /newer/);
   db = new Database(path); assert.equal(db.pragma('user_version', { simple: true }), 99); db.close();
+});
+
+test('interrupted review-target refresh resumes after a partial failure', async t => {
+  const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, configInput);
+  const profile = new Profile(directory);
+  const monitor = new Monitor(profile.store, new VirtualClock(T), 'alex', [], T);
+  monitor.track(snapshot, 'manual'); monitor.track({ ...snapshot, id: '102', number: 8 }, 'manual'); monitor.untrack('101');
+  profile.store.bindIdentity('alex', T);
+  profile.store.setMetadata('discoveryComplete', T);
+  profile.store.setMetadata('reviewRefreshPending', JSON.stringify(['101', '102']));
+  profile.close();
+  let fail = true;
+  const calls: number[] = [];
+  const fetch: Fetch = async url => {
+    if (url.endsWith('/user')) return json({ login: 'alex' });
+    if (url.includes('/user/teams')) return json([]);
+    if (url.includes('/search/issues')) return emptySearch();
+    const number = Number(url.split('/').at(-1)); calls.push(number);
+    if (number === 8 && fail) return json({}, 503);
+    return json({ ...wirePr, id: number === 7 ? 101 : 102, number, requested_reviewers: [{ login: 'bea' }] });
+  };
+  await assert.rejects(startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal(), fetch), /upgrade refresh/);
+  const partial = new Profile(directory);
+  assert.equal(partial.store.pr('101')!.manualUntracked, true);
+  assert.deepEqual(partial.store.pr('101')!.snapshot.requestedReviewers, ['bea']);
+  assert.deepEqual(JSON.parse(partial.store.metadata('reviewRefreshPending')!), ['102']);
+  partial.close();
+  fail = false;
+  const runtime = await startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal(), fetch);
+  try {
+    assert.deepEqual(calls, [7, 8, 8]);
+    assert.deepEqual(JSON.parse(runtime.profile.store.metadata('reviewRefreshPending')!), []);
+    assert.deepEqual(runtime.profile.store.pr('102')!.snapshot.requestedReviewers, ['bea']);
+  } finally { await runtime.stop(); }
 });
 
 test('desktop contract keeps sticky lifetime, inert markup, saved text and capability fallbacks', async t => {
@@ -471,7 +506,7 @@ test('desktop owner hiding applies at submission, including resends, without alt
   ] });
   const saved = store.notification(1);
   const pr = store.pr(snapshot.id);
-  const settings = new Settings(store, undefined, {});
+  const settings = new Settings(store, {});
   for (const capabilities of [[], ['body-markup']]) {
     const messages: DesktopMessage[] = [];
     const desktop = new DesktopAdapter(store, 'alex', {
@@ -493,8 +528,9 @@ test('desktop owner hiding applies at submission, including resends, without alt
 
 test('fatal identity failure and successful empty discovery stay distinguishable', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
-  await assert.rejects(startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal(), async () => json({}, 401)), /startup failed/);
-  const runtime = await startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal(), async url => {
+  configureProfile(directory, configInput);
+  await assert.rejects(startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal(), async () => json({}, 401)), /startup failed/);
+  const runtime = await startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal(), async url => {
     if (url.endsWith('/user')) return json({ login: 'alex' });
     if (url.includes('/user/teams')) return json([]);
     return emptySearch();
@@ -511,51 +547,6 @@ test('log write failure reports to output without throwing or leaking context', 
   assert.doesNotThrow(() => logs.write('error', 'secret'));
   assert.ok(output.includes('Octopulse diagnostic write failed'));
   assert.ok(output.every(line => !line.includes('secret')));
-});
-
-test('missing legacy review targets refresh per PR and survive a partially failed upgrade', async t => {
-  const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
-  const path = join(directory, 'state.sqlite');
-  const store = new Store(path);
-  const monitor = new Monitor(store, new VirtualClock(T), 'alex', [], T);
-  monitor.track(snapshot, 'manual'); monitor.track({ ...snapshot, id: '102', number: 8 }, 'manual'); monitor.untrack('101');
-  store.close();
-  const db = new Database(path);
-  db.exec("UPDATE pull_requests SET data = json_remove(data, '$.snapshot.requestedReviewers', '$.snapshot.requestedTeams'); PRAGMA user_version = 0"); db.close();
-  let fail = true;
-  const calls: number[] = [];
-  const fetch: Fetch = async url => {
-    if (url.endsWith('/user')) return json({ login: 'alex' });
-    if (url.includes('/user/teams')) return json([]);
-    if (url.includes('/search/issues')) return emptySearch();
-    const number = Number(url.split('/').at(-1)); calls.push(number);
-    if (number === 8 && fail) return json({}, 503);
-    return json({ ...wirePr, id: number === 7 ? 101 : 102, number, requested_reviewers: [{ login: 'bea' }] });
-  };
-  await assert.rejects(startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal(), fetch), /upgrade refresh/);
-  const partial = new Profile(directory);
-  assert.equal(partial.store.pr('101')!.manualUntracked, true);
-  assert.deepEqual(partial.store.pr('101')!.snapshot.requestedReviewers, ['bea']);
-  assert.deepEqual(JSON.parse(partial.store.metadata('reviewRefreshPending')!), ['102']); partial.close();
-  fail = false;
-  const runtime = await startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal(), fetch);
-  assert.deepEqual(calls, [7, 8, 8]);
-  assert.equal(runtime.profile.store.metadata('reviewRefreshPending'), '[]');
-  assert.equal(runtime.profile.store.metadata('reviewBaseline'), T);
-  assert.equal(runtime.profile.store.notifications().length, 0);
-  await runtime.stop();
-});
-
-test('upgrade failure rolls back schema changes and version before successful restart', async t => {
-  const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
-  const path = join(directory, 'state.sqlite');
-  const db = new Database(path);
-  db.exec("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TRIGGER fail_upgrade BEFORE INSERT ON metadata BEGIN SELECT RAISE(ABORT, 'upgrade failure'); END");
-  assert.throws(() => new Store(path), /upgrade failure/);
-  assert.equal(db.pragma('user_version', { simple: true }), 0);
-  assert.equal(db.prepare("SELECT count(*) FROM sqlite_master WHERE name = 'raw_inputs'").pluck().get(), 0);
-  db.exec('DROP TRIGGER fail_upgrade'); db.close();
-  const recovered = new Store(path); assert.equal(recovered.metadata('reviewRefreshPending'), '[]'); recovered.close();
 });
 
 test('wire failures retain actual malformed input, preserve raw work and do not advance validators', async t => {
@@ -608,9 +599,10 @@ test('repository transfer refresh preserves stable identity and manual preferenc
 
 test('runtime shutdown aborts a manual lookup before closing its profile', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, configInput);
   let began!: () => void;
   const started = new Promise<void>(resolve => { began = resolve; });
-  const runtime = await startRuntime(Config.parse(configInput), directory, new VirtualClock(T), new RecordingDesktop(), signal(), async url => {
+  const runtime = await startRuntime(directory, new VirtualClock(T), new RecordingDesktop(), signal(), async url => {
     if (url.endsWith('/user')) return json({ login: 'alex' });
     if (url.includes('/user/teams')) return json([]);
     if (url.includes('/search/issues')) return emptySearch();
@@ -624,7 +616,7 @@ test('runtime shutdown aborts a manual lookup before closing its profile', async
 test('offline maintenance refuses a live profile, then reclaims privately without network credentials', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const profile = new Profile(directory);
-  const settings = new Settings(profile.store, undefined, {});
+  const settings = new Settings(profile.store, {});
   settings.update({ github: {}, history: { raw_payload_retention: '1 day' } });
   const now = new Date().toISOString();
   const monitor = new Monitor(profile.store, { now: () => now }, 'alex', [], now);
@@ -695,9 +687,10 @@ test('GitHub follows bounded same-origin repository redirects but never sends cr
 
 test('recurring desktop failure is logged and delivery recovers independently of GitHub failures', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, configInput);
   const clock = new VirtualClock(T); let offline = false;
   const desktop = new RecordingDesktop(); desktop.results = ['transient', 'sent'];
-  const runtime = await startRuntime(Config.parse(configInput), directory, clock, desktop, signal(), async url => {
+  const runtime = await startRuntime(directory, clock, desktop, signal(), async url => {
     if (offline) return json({}, 503);
     if (url.endsWith('/user')) return json({ login: 'alex' });
     if (url.includes('/user/teams')) return json([]);

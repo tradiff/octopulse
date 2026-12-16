@@ -57,7 +57,6 @@ try {
     }
 
     const start = environment => startApplication(
-      undefined,
       process.argv[1],
       { now: () => new Date().toISOString() },
       { submit: async () => 'sent' },

@@ -51,7 +51,7 @@ test('same-poll approval and merge combine into one notification', async t => {
   await delivery.runDue();
   assert.equal(store.notifications().length, 1);
   assert.deepEqual(desktop.submissions.map(item => ({ kind: item.kind, events: item.events, expiryMs: item.expiryMs, sound: item.sound })), [
-    { kind: 'bundled', events: ['review:approval', 'timeline:merge'], expiryMs: 10000, sound: null },
+    { kind: 'activity', events: ['review:approval', 'timeline:merge'], expiryMs: 10000, sound: null },
   ]);
 });
 
@@ -200,12 +200,13 @@ test('actor × ownership × activity decision matrix', async t => {
         const activity = store.activities(snapshot.id).at(-1)!;
         assert.equal(activity.actorType, actor.category, id);
         assert.equal(activity.visible, true, id);
+        assert.equal(activity.decision === 'eligible', eligible, id);
         if (eligible) {
           const intent = store.notifications().at(-1)!.data.intent;
-          assert.equal(intent.kind, 'bundled', id);
+          assert.equal(intent.kind, 'activity', id);
           assert.equal(intent.sound, own ? item.sound : null, id);
           assert.equal(intent.expiryMs, (own && item.attention) || item.kind === 'ready_for_review' ? 0 : 10000, id);
-        } else assert.equal(activity.delivery, 'none', id);
+        }
       }
     }
   }
@@ -264,7 +265,7 @@ test('queue partition requires organization-qualified team membership', async t 
     snapshot, tracked: true, manualUntracked: false, generation: 1, baselineComplete: true,
     completeSources: [], reviewAlertAt: null, reviews: [],
   })).queue);
-  assert.deepEqual(queues, ['my-prs', 'needs-my-review', 'needs-my-review', 'review-requests', 'review-requests', 'review-requests']);
+  assert.deepEqual(queues, ['my-prs', 'needs-my-review', 'needs-my-review', 'review-requested', 'review-requested', 'review-requested']);
 });
 
 test('invalid targets/times/source shapes fail atomically before staging or baseline completion', async t => {

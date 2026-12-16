@@ -14,7 +14,7 @@ const emptySearch = () => Response.json({ total_count: 0, incomplete_results: fa
 test('missing credentials warn once across ticks, settings changes and restarts; success re-arms the alert', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const desktop = new RecordingDesktop(); const clock = new VirtualClock(T);
-  const start = () => startApplication(undefined, directory, clock, desktop, new AbortController().signal, 0, async url => {
+  const start = () => startApplication(directory, clock, desktop, new AbortController().signal, 0, async url => {
     if (url.endsWith('/user')) return Response.json({ login: 'alex' });
     if (url.includes('/user/teams')) return Response.json([]);
     return emptySearch();
@@ -42,7 +42,7 @@ test('missing credentials warn once across ticks, settings changes and restarts;
 test('rejected tokens warn once through initialization retries and restart, without assuming a replacement works', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const desktop = new RecordingDesktop(); const clock = new VirtualClock(T);
-  const start = () => startApplication(undefined, directory, clock, desktop, new AbortController().signal, 0,
+  const start = () => startApplication(directory, clock, desktop, new AbortController().signal, 0,
     async () => Response.json({ message: 'Bad credentials' }, { status: 401 }), { GITHUB_TOKEN: 'expired-token' });
   let app = await start(); t.after(() => app.stop());
   await assert.rejects(app.initialize(), /identity/);
@@ -61,7 +61,7 @@ test('a token expiring during background operation is detected, deduplicated, re
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   let expired = false;
   const clock = new VirtualClock(T); const desktop = new RecordingDesktop();
-  const app = await startApplication(undefined, directory, clock, desktop, new AbortController().signal, 0, async url => {
+  const app = await startApplication(directory, clock, desktop, new AbortController().signal, 0, async url => {
     if (expired) return Response.json({ message: 'Bad credentials' }, { status: 401 });
     if (url.endsWith('/user')) return Response.json({ login: 'alex' });
     if (url.includes('/user/teams')) return Response.json([]);
@@ -92,7 +92,7 @@ test('rate limits, transport failures and repository permissions are not reporte
   ]) {
     const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
     const desktop = new RecordingDesktop();
-    const app = await startApplication(undefined, directory, new VirtualClock(T), desktop, new AbortController().signal, 0,
+    const app = await startApplication(directory, new VirtualClock(T), desktop, new AbortController().signal, 0,
       async () => response(), { GITHUB_TOKEN: 'token' });
     await assert.rejects(app.initialize());
     assert.notEqual(app.monitoring.state, 'authentication_failed');
@@ -100,7 +100,7 @@ test('rate limits, transport failures and repository permissions are not reporte
   }
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const desktop = new RecordingDesktop();
-  const app = await startApplication(undefined, directory, new VirtualClock(T), desktop, new AbortController().signal, 0, async url => {
+  const app = await startApplication(directory, new VirtualClock(T), desktop, new AbortController().signal, 0, async url => {
     if (url.endsWith('/user')) return Response.json({ login: 'alex' });
     return Response.json({}, { status: 403 });
   }, { GITHUB_TOKEN: 'token' });

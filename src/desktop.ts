@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
@@ -61,20 +61,6 @@ export class AvatarCache {
     const key = createHash('sha256').update(url.href).digest('hex');
     const path = join(this.directory, `${key}.18.png`);
     let cached = false;
-    try {
-      await stat(path);
-    } catch {
-      try {
-        const legacy = join(this.directory, `${key}.image`);
-        const info = await stat(legacy);
-        if (info.isFile() && info.size > 0 && info.size <= 2 * 1024 * 1024) {
-          await this.slots.run(async () => {
-            await this.saveThumbnail(await readFile(legacy), path, signal);
-            await utimes(path, info.atime, info.mtime);
-          }, signal);
-        }
-      } catch { signal.throwIfAborted(); }
-    }
     try {
       const info = await stat(path);
       cached = info.isFile() && info.size > 0 && info.size <= 2 * 1024 * 1024;
@@ -187,7 +173,7 @@ export class DesktopAdapter implements Desktop {
       const pr = intent.kind === 'monitoring' ? undefined : this.store.pr(intent.prId);
       const history = this.store.activities(intent.prId);
       const events = intent.events.flatMap(key => history.filter(item => `${item.event.source}:${item.event.id}` === key).map(item => item.event));
-      const current = pr && events.length === intent.events.length ? present(pr.snapshot, events, intent.kind, this.store.metadata('login') ?? this.user, history) : intent;
+      const current = pr && events.length === intent.events.length ? present(pr.snapshot, events, this.store.metadata('login') ?? this.user, history) : intent;
       const state = pr?.snapshot.state === 'open' && pr.snapshot.draft ? 'draft' : pr?.snapshot.state ?? 'open';
       const loadingRepositoryImage = pr && this.avatars && capabilities.includes('body-markup') && capabilities.includes('body-images')
         ? this.avatars.repositoryImage(pr.snapshot.repository, signal) : null;

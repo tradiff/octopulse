@@ -70,7 +70,7 @@ export function desktopActivity(events: Event[], truncate = true) {
   };
 }
 
-export function intent(snapshot: Snapshot, events: Event[], kind: Intent['kind'], user: string, history: Activity[]): Intent {
+export function intent(snapshot: Snapshot, events: Event[], user: string, history: Activity[]): Intent {
   const own = canonical(snapshot.author) === canonical(user);
   const participated = new Set(history.filter(activity => activity.actorType === 'self' && activity.event.kind === 'inline_comment')
     .map(activity => activity.event.threadRoot ?? activity.event.id));
@@ -80,7 +80,7 @@ export function intent(snapshot: Snapshot, events: Event[], kind: Intent['kind']
     || (event.kind === 'inline_comment' && participated.has(event.threadRoot ?? event.id)));
   return {
     prId: snapshot.id,
-    kind,
+    kind: 'activity',
     events: events.map(eventKey),
     title: `${snapshot.repository} #${snapshot.number} ${snapshot.title}`,
     body: events.map(event => {

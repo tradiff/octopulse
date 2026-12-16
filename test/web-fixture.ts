@@ -44,7 +44,7 @@ export async function webFixture(richComments = false, environment: NodeJS.Proce
   await delivery.runDue();
   logs.write('info', 'Synthetic discovery complete', { count: snapshots.length }); logs.write('warn', 'Synthetic provider timeout', { recovered: true });
   let tracks = 0;
-  const settings = new Settings(store, undefined, environment);
+  const settings = new Settings(store, environment);
   let refreshStatus: RefreshStatus | null = null;
   const app = {
     store, monitor, delivery, logs, login: 'alex', teams: ['acme/platform'],

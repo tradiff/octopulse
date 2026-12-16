@@ -23,7 +23,7 @@
         { "key": "issue_comment:old", "decision": "baseline" },
         { "key": "timeline:original", "decision": "baseline" }
       ] } },
-      "notifications": [{ "events": ["timeline:current-review:1"], "kind": "immediate", "expiryMs": 0, "sound": null, "status": "sent" }],
+      "notifications": [{ "events": ["timeline:current-review:1"], "kind": "activity", "expiryMs": 0, "sound": null, "status": "sent" }],
       "submissions": [{ "destination": "https://github.com/acme/widget/pull/8" }]
     } },
     { "action": "clock", "at": "2026-10-22T12:01:00Z" },
@@ -32,7 +32,7 @@
     ], "events": [
       { "source": "review", "id": "r1", "kind": "changes_requested", "occurredAt": "2026-10-22T12:01:00Z", "actor": { "login": "ALEX", "bot": true }, "body": "Please fix" }
     ] },
-    { "action": "expect", "state": { "prs": { "B": { "queue": "review-requests", "reviewers": { "alex": "changes_requested" } } } } },
+    { "action": "expect", "state": { "prs": { "B": { "queue": "review-requested", "reviewers": { "alex": "changes_requested" } } } } },
     { "action": "clock", "at": "2026-10-22T12:03:00Z" },
     { "action": "observe", "pr": "B", "snapshot": { "requestedReviewers": ["alex"], "draft": true }, "reviews": [
       { "id": "r1", "reviewer": { "login": "ALEX" }, "state": "changes_requested", "submittedAt": "2026-10-22T12:01:00Z" }
@@ -45,7 +45,7 @@
       "prs": { "B": { "queue": "needs-my-review", "reviewers": { "alex": "requested" }, "activities": [
         { "decision": "baseline" }, { "decision": "baseline" }, { "decision": "self" },
         { "key": "timeline:request2", "decision": "superseded_request" },
-        { "key": "timeline:request3", "decision": "eligible", "delivery": "bundle" }
+        { "key": "timeline:request3", "decision": "eligible" }
       ] } },
       "notifications": [{ "status": "sent" }, { "events": ["timeline:request3"], "expiryMs": 0, "status": "sent" }]
     } },
@@ -58,7 +58,7 @@
     { "action": "observe", "pr": "B", "snapshot": { "state": "closed", "requestedReviewers": ["alex"] }, "reviews": [
       { "id": "r1", "reviewer": { "login": "alex" }, "state": "changes_requested", "submittedAt": "2026-10-22T12:01:00Z" }
     ] },
-    { "action": "expect", "state": { "prs": { "B": { "queue": "review-requests", "reviewers": { "alex": "changes_requested" } } } } },
+    { "action": "expect", "state": { "prs": { "B": { "queue": "review-requested", "reviewers": { "alex": "changes_requested" } } } } },
     { "action": "untrack", "pr": "B" },
     { "action": "untrack", "pr": "B" },
     { "action": "restart" },
