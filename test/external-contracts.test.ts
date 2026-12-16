@@ -515,12 +515,13 @@ test('desktop owner hiding applies at submission, including resends, without alt
     });
     settings.update({ github: {}, display: { hidden_github_owners: ['ACME'] } });
     assert.equal(await desktop.submit(saved.intent, signal()), 'sent');
-    assert.ok(capabilities.length ? messages[0]!.body.startsWith('acme/title stays intact<br/><b>New comment</b><br/>widget #7 · alex')
-      : messages[0]!.body.startsWith('acme/title stays intact\nNew comment\nwidget #7 · alex'));
+    assert.ok(capabilities.length ? messages[0]!.body.startsWith('widget · acme/title stays intact<br/>alex<br/>&#160;<br/><b>New comment</b>')
+      : messages[0]!.body.startsWith('widget · acme/title stays intact\nalex\n\nNew comment\n'));
     assert.match(messages[0]!.body, /acme\/comment stays intact/);
     settings.update({ github: {}, display: { hidden_github_owners: [] } });
     assert.equal(await desktop.submit(saved.intent, signal()), 'sent');
-    assert.ok(capabilities.length ? messages[1]!.body.startsWith('acme/title stays intact<br/><b>New comment</b><br/>acme/widget #7 · alex') : messages[1]!.body.startsWith('acme/title stays intact\nNew comment\nacme/widget #7 · alex'));
+    assert.ok(capabilities.length ? messages[1]!.body.startsWith('acme/widget · acme/title stays intact<br/>alex<br/>&#160;<br/><b>New comment</b>')
+      : messages[1]!.body.startsWith('acme/widget · acme/title stays intact\nalex\n\nNew comment\n'));
   }
   assert.deepEqual(store.notification(1), saved);
   assert.deepEqual(store.pr(snapshot.id), pr);

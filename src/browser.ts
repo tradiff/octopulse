@@ -315,20 +315,27 @@ function repositoryImage(repository: string): HTMLImageElement {
   image.alt = ''; image.width = 20; image.height = 20;
   return image;
 }
-function prSummary(pr: Pick<PrView, 'snapshot' | 'state' | 'tracked'>): HTMLElement {
-  const result = node('div', undefined, 'pr-summary');
-  const main = node('div', undefined, 'row-main');
+function prIdentity(pr: Pick<PrView, 'snapshot' | 'state' | 'tracked'>) {
   const repository = node('div', undefined, 'repository');
   const repositoryName = node('span', displayLabel(pr.snapshot.repository)); repositoryName.title = pr.snapshot.repository;
-  repository.append(repositoryImage(pr.snapshot.repository), repositoryName, node('span', `#${pr.snapshot.number}`, 'pr-number'));
+  repository.append(repositoryImage(pr.snapshot.repository), repositoryName);
   const title = link(pr.snapshot.title, `https://github.com/${pr.snapshot.repository}/pull/${pr.snapshot.number}`); title.className = 'row-title';
   const state = node('img', undefined, 'pr-state-icon'); state.src = `/git-${pr.state}-inline.svg`;
   state.alt = pr.state[0]!.toUpperCase() + pr.state.slice(1); state.title = state.alt; state.width = 29; state.height = 29;
-  main.append(state, title);
   const author = node('span', undefined, 'pr-author');
-  author.append(node('span', 'by'), avatar(pr.snapshot.author, pr.snapshot.authorAvatar), node('span', pr.snapshot.author));
+  author.append(avatar(pr.snapshot.author, pr.snapshot.authorAvatar), node('span', pr.snapshot.author));
+  const tracking = pr.tracked ? null : node('span', 'Inactive', 'tracking-status');
+  return { repository, title, state, author, tracking };
+}
+function prSummary(pr: Pick<PrView, 'snapshot' | 'state' | 'tracked'>): HTMLElement {
+  const { repository, title, state, author, tracking } = prIdentity(pr);
+  const result = node('div', undefined, 'pr-summary');
+  const main = node('div', undefined, 'row-main');
+  repository.append(node('span', `#${pr.snapshot.number}`, 'pr-number'));
+  author.prepend(node('span', 'by'));
+  main.append(state, title);
   const meta = node('div', undefined, 'meta pr-meta'); meta.append(author);
-  if (!pr.tracked) meta.append(node('span', 'Inactive', 'tracking-status'));
+  if (tracking) meta.append(tracking);
   const context = node('div', undefined, 'row-context'); context.append(repository, meta);
   main.append(context); result.append(main); return result;
 }
@@ -535,13 +542,11 @@ function renderHistory(data: HistoryPage): void {
     if (record.presentation?.summary === '✅ Approved') {
       const icon = node('span', undefined, 'event-icon'); icon.append(reviewerIcon('approvers')); heading.prepend(icon);
     }
-    const identity = prSummary(record.pr);
-    const state = identity.querySelector('.pr-state-icon')!;
-    const title = identity.querySelector<HTMLElement>('.row-title')!;
+    const { state, title, repository, author, tracking } = prIdentity(record.pr);
     title.id = `notification-${record.id}`; card.setAttribute('aria-labelledby', title.id);
-    const titleRow = node('div', undefined, 'notification-title');
-    titleRow.append(avatar(record.pr.snapshot.author, record.pr.snapshot.authorAvatar), title);
-    preview.append(state, titleRow, heading, identity.querySelector('.row-context')!);
+    const context = node('div', undefined, 'notification-context');
+    context.append(repository, ' · ', title, node('br'), author);
+    preview.append(state, context, heading);
     const body = node('div', undefined, 'notification-body');
     if (record.presentation) {
       for (const update of record.presentation.updates) {
@@ -594,6 +599,7 @@ function renderHistory(data: HistoryPage): void {
     actions.append(open,
       actionButton('Resend', () => mutation(`/api/notification-records/${record.id}/resend`, 'POST', {})));
     metadata.append(notificationHint(lag, lagDetails, `notification-${record.id}-lag`));
+    if (tracking) metadata.append(tracking);
     delivery.append(notificationHint(behavior, record.intent.expiryMs === 0 ? 'Stays until dismissed.' : 'Automatically dismisses after 10 seconds.', `notification-${record.id}-behavior`), metadata, actions);
     card.append(preview, delivery); content.append(card);
   }

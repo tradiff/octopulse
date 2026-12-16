@@ -133,7 +133,7 @@ try {
   notifications.capabilities = ['body-markup', 'body-images'];
   assert.equal(await desktop.submit(plain, signal), 'sent');
   assert.match(String(notifications.messages.at(-1)![2]), /git-open\.svg$/);
-  const match = /<br\/><img src="([^"]+)" alt="" width="18" height="18"\/> acme\/widget/.exec(String(notifications.messages.at(-1)![4]));
+  const match = /^<img src="([^"]+)" alt="" width="18" height="18"\/> acme\/widget/.exec(String(notifications.messages.at(-1)![4]));
   assert.ok(match, 'D-Bus body places the repository image before its label');
   const repositoryImage = fileURLToPath(match[1]!);
   assert.match(repositoryImage, /\/repository-[a-f0-9]{64}\.18\.png$/);

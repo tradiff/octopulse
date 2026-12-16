@@ -18,7 +18,7 @@ test('desktop event headings and excerpts separate the event from the responding
     comment: 'New comment', inline_comment: 'New inline comment', review: 'Review submitted', approval: 'Approved',
     changes_requested: 'Changes requested', review_requested: 'Review requested', close: 'PR closed', merge: 'PR merged',
     reopen: 'PR reopened', ready_for_review: 'Ready for review', converted_to_draft: 'Converted to draft',
-    commit: 'New commits', ci_failure: 'CI failed', ci_success: 'CI passed',
+    commit: 'New commits', ci_failure: 'CI failed', ci_success: 'CI passed', merge_conflict: 'Merge conflicts',
   })) {
     const result = desktopActivity([event(kind as Event['kind'], '**Looks good.**')]);
     assert.equal(result.summary, kind === 'approval' ? '✅ Approved' : heading);
@@ -50,7 +50,7 @@ test('rich desktop layout has an unconditional context separator, compact update
   for (const events of [[approval], [comment, approval]]) {
     assert.equal(await adapter.submit({ ...saved, events: events.map(eventKey) }, signal), 'sent');
     assert.equal(sent.summary, '');
-    assert.ok(sent.body.startsWith(`Make workflow retries reliable<br/><b>${events.length === 1 ? '✅ Approved' : '2 updates'}</b><br/>acme/widget #7 · alex<br/>&#160;<br/>`));
+    assert.ok(sent.body.startsWith(`acme/widget · Make workflow retries reliable<br/>alex<br/>&#160;<br/><b>${events.length === 1 ? '✅ Approved' : '2 updates'}</b><br/>`));
     assert.equal(sent.body.split('<br/>&#160;<br/>').length, 2);
     assert.doesNotMatch(sent.body, /\(open\)|💬/);
     assert.match(sent.body, /<b>cam<\/b>/);
@@ -60,7 +60,7 @@ test('rich desktop layout has an unconditional context separator, compact update
   }
   assert.equal(await adapter.submit({ ...saved, events: ['review:expired'], body: 'Saved <text>\n\nNext' }, signal), 'sent');
   assert.equal(sent.summary, '');
-  assert.match(sent.body, /<b>PR activity<\/b>/);
+  assert.ok(sent.body.startsWith('acme/widget · Make workflow retries reliable<br/>alex<br/>&#160;<br/><b>PR activity</b><br/>'));
   assert.ok(sent.body.endsWith('Saved &lt;text&gt;<br/><br/>Next'));
   assert.equal(await adapter.submit({ ...saved, prId: 'missing', title: 'Saved title', body: 'Saved <text>' }, signal), 'sent');
   assert.equal(sent.summary, 'Saved title');
@@ -86,9 +86,12 @@ test('desktop keeps hyphenated identities intact without changing stored logins,
     });
     assert.equal(await desktop.submit(intent, new AbortController().signal), 'sent');
     if (capabilities.length) {
-      assert.match(sent.body, /#7 · byte\u2060-\u2060bot<br\/>/);
+      assert.match(sent.body, /^acme\/widget · Make workflow retries reliable<br\/>byte\u2060-\u2060bot<br\/>/);
       assert.match(sent.body, /<b>cache\u2060-\u2060goblin<\/b>: byte-bot in the comment stays unchanged/);
-    } else assert.ok(sent.body.endsWith(intent.body));
+    } else {
+      assert.ok(sent.body.startsWith('acme/widget · Make workflow retries reliable\nbyte-bot\n\nNew comment\n'));
+      assert.ok(sent.body.endsWith(intent.body));
+    }
   }
   assert.equal(fixture.store.pr('A')!.snapshot.author, 'byte-bot');
   assert.equal(fixture.store.activities('A').find(item => eventKey(item.event) === eventKey(activity))!.event.actor!.login, 'cache-goblin');

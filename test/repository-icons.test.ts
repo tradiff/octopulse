@@ -59,10 +59,10 @@ test('desktop notifications put an 18px repository PNG before the repository nam
   assert.equal(messages[0]!.summary, '');
   assert.ok(messages[0]!.body.endsWith(intent.body));
   assert.doesNotMatch(messages[1]!.body, /<img\b/);
-  assert.match(messages[1]!.body, /<br\/>acme\/widget #7 · alex<br\/>/);
+  assert.match(messages[1]!.body, /^acme\/widget · Make workflow retries reliable<br\/>alex<br\/>&#160;<br\/>/);
   assert.doesNotMatch(messages[1]!.body, /\(open\)/);
   assert.equal(generating.mock.callCount(), 1, 'Only desktops supporting inline images need a repository PNG');
-  const match = /<br\/><img src="([^"]+)" alt="" width="18" height="18"\/> acme\/widget/.exec(messages[2]!.body);
+  const match = /^<img src="([^"]+)" alt="" width="18" height="18"\/> acme\/widget · Make workflow retries reliable<br\/>alex<br\/>/.exec(messages[2]!.body);
   assert.ok(match, 'The repository icon appears directly before its name');
   const image = fileURLToPath(match[1]!);
   assert.match(image, /\/repository-[a-f0-9]{64}\.18\.png$/);
@@ -80,7 +80,7 @@ test('desktop notifications put an 18px repository PNG before the repository nam
   }, broken);
   assert.equal(await adapter.submit(intent, signal), 'sent');
   assert.equal(messages.at(-1)!.icon, 'git-open', 'Image failures retain the existing PR-state icon');
-  assert.match(messages.at(-1)!.body, /<br\/>acme\/widget #7 · alex/, 'An image failure still delivers the repository label');
+  assert.match(messages.at(-1)!.body, /^acme\/widget · Make workflow retries reliable<br\/>alex/, 'An image failure still delivers the repository label');
   assert.equal(await adapter.submit({ ...intent, kind: 'monitoring' }, signal), 'sent');
   assert.equal(messages.at(-1)!.icon, 'dialog-warning', 'Monitoring warnings never use a repository icon');
   const canceled = new AbortController(); canceled.abort();

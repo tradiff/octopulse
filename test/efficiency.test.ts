@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
+import sharp from 'sharp';
 import { Collector } from '../src/collector.js';
 import { Delivery } from '../src/delivery.js';
 import { AvatarCache, DesktopAdapter } from '../src/desktop.js';
@@ -328,8 +330,8 @@ test('desktop renders the current PR title once with rich and plain capability f
       assert.equal(`${sent.summary}\n${sent.body}`.split(title).length - 1, 1);
       if (capabilities.includes('body-markup')) {
         assert.equal(sent.summary, '');
-        assert.equal(sent.body, `${title}<br/><b>New comment</b><br/>acme/widget #7 · alex<br/>&#160;<br/><b>bea</b>: Please check this change`);
-      } else assert.equal(sent.body, `${title}\nNew comment\nacme/widget #7 · alex\n\n${saved.body}`);
+        assert.equal(sent.body, `acme/widget · ${title}<br/>alex<br/>&#160;<br/><b>New comment</b><br/><b>bea</b>: Please check this change`);
+      } else assert.equal(sent.body, `acme/widget · ${title}\nalex\n\nNew comment\n${saved.body}`);
       assert.equal(store.notification(1).intent.title, saved.title);
     }
   }
@@ -337,24 +339,33 @@ test('desktop renders the current PR title once with rich and plain capability f
 
 test('cold author and actor avatars survive a download longer than 150 ms', async t => {
   const { directory, clock, store, monitor } = await setup(t);
+  const authorUrl = 'https://avatars.example/author.png', actorUrl = 'https://avatars.example/actor.png';
   await monitor.observe({ snapshot, sources: completeSources, events: [] });
-  await monitor.observe({ snapshot: { ...snapshot, authorAvatar: 'https://avatars.example/author.png' }, sources: completeSources, events: [{
+  await monitor.observe({ snapshot: { ...snapshot, authorAvatar: authorUrl }, sources: completeSources, events: [{
     source: 'issue_comment', id: 'comment', kind: 'comment', occurredAt: T,
-    actor: { login: 'bea', avatar: 'https://avatars.example/actor.png' }, body: 'Please check this change',
+    actor: { login: 'bea', avatar: actorUrl }, body: 'Please check this change',
   }] });
-  const cache = new AvatarCache(join(directory, 'avatars'), clock, async (_url, init) => {
+  const red = await sharp({ create: { width: 18, height: 18, channels: 3, background: '#ff0000' } }).png().toBuffer();
+  const blue = await sharp({ create: { width: 18, height: 18, channels: 3, background: '#0000ff' } }).png().toBuffer();
+  const images = new Map([[authorUrl, red], [actorUrl, blue]]);
+  const cache = new AvatarCache(join(directory, 'avatars'), clock, async (url, init) => {
     await delay(250, undefined, { signal: init.signal! });
-    return new Response(avatarPng);
+    const image = images.get(url); assert.ok(image);
+    return new Response(image);
   });
   let body = '';
   const adapter = new DesktopAdapter(store, 'alex', {
     async capabilities() { return ['body-markup', 'body-images']; }, async notify(message) { body = message.body; return 1; },
   }, cache);
   assert.equal(await adapter.submit(store.notification(1).intent, signal()), 'sent');
-  for (const url of ['https://avatars.example/author.png', 'https://avatars.example/actor.png']) {
-    const image = await cache.image(url, signal()); assert.ok(image);
-    assert.ok(body.includes(`<img src="${image}"`), 'Author and actor avatars remain distinct from the repository image');
-  }
+  const [context, updates] = body.split('<br/>&#160;<br/>');
+  const author = /Synthetic PR<br\/><img src="([^"]+)" alt="" width="18" height="18"\/> alex$/.exec(context!);
+  const actor = /<img src="([^"]+)" alt="" width="18" height="18"\/> <b>bea<\/b>: Please check this change$/.exec(updates!);
+  assert.ok(author, 'The author avatar and name follow the PR title on their own line');
+  assert.ok(actor, 'The event actor avatar stays with the update');
+  const color = async (uri: string) => [...(await sharp(fileURLToPath(uri)).removeAlpha().raw().toBuffer()).subarray(0, 3)];
+  assert.deepEqual(await color(author[1]!), [255, 0, 0]);
+  assert.deepEqual(await color(actor[1]!), [0, 0, 255]);
 });
 
 test('avatars slower than the notification budget finish caching for the next delivery', async t => {
@@ -377,7 +388,7 @@ test('avatars slower than the notification budget finish caching for the next de
   }, cache);
   assert.equal(await adapter.submit(store.notification(1).intent, signal()), 'sent');
   assert.equal((body.match(/<img\b/g) ?? []).length, 1);
-  assert.match(body, /<br\/><img src="file:[^"]+\/repository-/);
+  assert.match(body, /^<img src="file:[^"]+\/repository-/);
   assert.equal(upstream?.aborted, false);
   release();
   const image = await cache.image(url, signal()); assert.match(image!, /^file:/);
