@@ -17,7 +17,7 @@ test('the complete malformed response survives restart and retention, not just i
   t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
   const clock = new VirtualClock('2026-10-22T12:00:00Z');
   const snapshot = Snapshot.parse({ id: 'A', repository: 'acme/widget', number: 7, title: 'Invalid input', author: 'alex' });
-  const monitor = new Monitor(store, clock, 'alex', [], '2026-10-21T12:00:00Z');
+  const monitor = new Monitor(store, clock, 'alex', []);
   monitor.track(snapshot, 'manual');
   await monitor.observe({ snapshot, sources: completeSources, events: [] });
   const response = { status: 200, validator: 'failed-page', next: null, items: [

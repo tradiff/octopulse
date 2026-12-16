@@ -39,7 +39,8 @@ Octopulse automatically discovers your open PRs and PRs requesting your review.
 - Use **Track a pull request** below the PR list to add another PR by its GitHub URL.
 - Use **Refresh** to check GitHub now; progress appears while the check runs in the background.
 - Open **Notification History** to inspect past notifications or resend one; use **Logs** to investigate problems.
-- When first tracking a PR, Octopulse records existing activity silently. An outstanding review request for you or your team on someone else's PR is an exception and produces a sticky notification.
+- Existing comments and other past activity are silent on first tracking. Review requests and ready-for-review events remain eligible for sticky notifications, including outstanding requests for you or your team. Uncertain CI status does not delay these alerts.
+- Team review requests stay silent while a PR is draft; direct requests can still notify. Readiness alerts require an open, non-draft PR and can recur on each new draft-to-ready transition. An initial review reminder also covers earlier readiness events.
 - Use **Settings** to change credentials, polling, retention, or optional System One bot-comment classification.
 - Under **Settings → Display**, hide selected GitHub owner prefixes in repository and team labels, including desktop notifications. This only changes display labels, not GitHub links or stored PR data.
 - Repositories use locally generated [DiceBear Blobs](https://www.dicebear.com/styles/blobs/) icons. People keep their GitHub avatars, and desktop notifications retain their main PR-state icon.

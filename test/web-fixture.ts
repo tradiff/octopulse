@@ -16,7 +16,7 @@ export async function webFixture(richComments = false, environment: NodeJS.Proce
   const directory = await temporaryProfile();
   const profile = new Profile(directory); const store = profile.store;
   const clock = new VirtualClock('2026-10-22T12:00:00Z');
-  const monitor = new Monitor(store, clock, 'alex', ['acme/platform'], '2026-10-21T00:00:00Z');
+  const monitor = new Monitor(store, clock, 'alex', ['acme/platform']);
   const desktop = new RecordingDesktop(); const delivery = new Delivery(store, clock, desktop);
   const logs = new Diagnostics(join(directory, 'logs'), clock, 'debug', 14 * 86400000, ['fixture-secret'], () => {});
   const snapshots = [

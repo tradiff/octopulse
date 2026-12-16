@@ -57,7 +57,6 @@ const Step = z.discriminatedUnion('action', [
 export const Fixture = z.strictObject({
   version: z.literal(1), id: z.string().min(1),
   time: Instant, user: z.string().default('alex'), teams: z.array(z.string()).default(['acme/platform']),
-  reviewCutoff: Instant.default('2026-10-21T12:00:00Z'),
   classifier: z.boolean().default(false),
   pullRequests: z.record(z.string(), Snapshot),
   steps: z.array(Step).min(1),
@@ -135,7 +134,7 @@ export async function replay(input: unknown): Promise<{
   const desktop = new RecordingDesktop();
   const classifier = new RecordingClassifier();
   let store = new Store(path);
-  let monitor = new Monitor(store, clock, fixture.user, fixture.teams, fixture.reviewCutoff, fixture.classifier ? classifier : undefined);
+  let monitor = new Monitor(store, clock, fixture.user, fixture.teams, fixture.classifier ? classifier : undefined);
   let delivery = new Delivery(store, clock, desktop);
   let scheduler: Scheduler | undefined;
   let scheduleSettings: { activeMs: number; discoveryMs: number } | undefined;
@@ -195,7 +194,7 @@ export async function replay(input: unknown): Promise<{
         store.notifications().filter(item => item.data.intent.prId === pr.snapshot.id).length])),
       submissions: desktop.submissions,
       providerCalls: classifier.calls,
-      texts, views, identity: store.metadata('login') ?? null, reviewBaseline: store.metadata('reviewBaseline') ?? null,
+      texts, views, identity: store.metadata('login') ?? null,
       polls, discoveries, errors, requests, schedule: scheduler?.deadlines() ?? null,
     };
   }
@@ -219,7 +218,7 @@ export async function replay(input: unknown): Promise<{
           await scheduler?.stop();
           store.close();
           store = new Store(path);
-          monitor = new Monitor(store, clock, fixture.user, fixture.teams, fixture.reviewCutoff, fixture.classifier ? classifier : undefined);
+          monitor = new Monitor(store, clock, fixture.user, fixture.teams, fixture.classifier ? classifier : undefined);
           delivery = new Delivery(store, clock, desktop);
           delivery.recover();
           if (scheduleSettings) startScheduler(scheduleSettings.activeMs, scheduleSettings.discoveryMs);
@@ -237,7 +236,7 @@ export async function replay(input: unknown): Promise<{
         case 'prune': store.prune(clock.now(), step.retentionMs); break;
         case 'reconcile': monitor.reconcile(); break;
         case 'text': texts.push(readable(step.body)); break;
-        case 'identity': store.bindIdentity(step.login, clock.now()); break;
+        case 'identity': store.bindIdentity(step.login); break;
         case 'reclaim': store.reclaim(); break;
         case 'view': views.push(step.page === 'pulls' ? pullRequests(store, monitor, new URLSearchParams(step.query)) : notificationHistory(store, new URLSearchParams(step.query))); break;
         case 'startScheduler': assert.ok(!scheduler, 'Scheduler already started'); startScheduler(step.activeMs, step.discoveryMs); break;

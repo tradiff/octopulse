@@ -40,7 +40,7 @@ async function setup(t: TestContext, classifier?: Classifier) {
   t.after(async () => { profile.close(); await rm(directory, { recursive: true, force: true }); });
   const store = profile.store;
   const clock = new VirtualClock(T);
-  const monitor = new Monitor(store, clock, 'alex', ['acme/platform'], '2026-10-21T12:00:00Z', classifier);
+  const monitor = new Monitor(store, clock, 'alex', ['acme/platform'], classifier);
   monitor.track(A, 'manual');
   await monitor.observe(batch());
   const desktop = new RecordingDesktop();
@@ -562,7 +562,7 @@ test('process crashes during classification and after preparation resume without
       child.after(() => rm(directory, { recursive: true, force: true }));
       const initial = new Profile(directory);
       const clock = new VirtualClock(T);
-      const monitor = new Monitor(initial.store, clock, 'alex', [], '2026-10-21T12:00:00Z');
+      const monitor = new Monitor(initial.store, clock, 'alex', []);
       monitor.track(A, 'manual');
       await monitor.observe(batch());
       initial.close();
@@ -572,7 +572,7 @@ test('process crashes during classification and after preparation resume without
       const recovered = new Profile(directory);
       try {
         assert.equal(recovered.store.notifications().length, phase === 'classification' ? 0 : 1);
-        const monitor = new Monitor(recovered.store, clock, 'alex', [], '2026-10-21T12:00:00Z');
+        const monitor = new Monitor(recovered.store, clock, 'alex', []);
         await monitor.observe({ ...batch(), sources: Object.fromEntries(Object.keys(completeSources).map(source => [source, 'unchanged'])) });
         const desktop = new RecordingDesktop();
         const delivery = new Delivery(recovered.store, clock, desktop);

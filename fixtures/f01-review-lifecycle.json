@@ -20,7 +20,7 @@
       "providerCalls": [],
       "prs": { "B": { "baselineComplete": true, "queue": "needs-my-review", "reviewers": { "alex": "requested" }, "activities": [
         { "key": "issue_comment:old", "decision": "baseline" },
-        { "key": "timeline:original", "decision": "baseline" }
+        { "key": "timeline:original", "decision": "review_request_ineligible" }
       ] } },
       "notifications": [{ "events": ["timeline:current-review:1"], "kind": "activity", "expiryMs": 0, "sound": null, "status": "sent" }],
       "submissions": [{ "destination": "https://github.com/acme/widget/pull/8" }]
@@ -42,13 +42,13 @@
     { "action": "deliver" },
     { "action": "expect", "state": {
       "prs": { "B": { "queue": "needs-my-review", "reviewers": { "alex": "requested" }, "activities": [
-        { "decision": "baseline" }, { "decision": "baseline" }, { "decision": "self" },
+        { "decision": "baseline" }, { "decision": "review_request_ineligible" }, { "decision": "self" },
         { "key": "timeline:request2", "decision": "superseded_request" },
         { "key": "timeline:request3", "decision": "eligible" }
       ] } },
       "notifications": [{ "status": "sent" }, { "events": ["timeline:request3"], "expiryMs": 0, "status": "sent" }]
     } },
-    { "action": "observe", "pr": "B", "snapshot": { "requestedReviewers": [], "requestedTeams": ["acme/platform"] }, "reviews": [
+    { "action": "observe", "pr": "B", "snapshot": { "requestedReviewers": [], "requestedTeams": ["acme/platform"], "draft": false }, "reviews": [
       { "id": "r1", "reviewer": { "login": "alex" }, "state": "changes_requested", "submittedAt": "2026-10-22T12:01:00Z" }
     ], "events": [
       { "source": "timeline", "id": "team", "kind": "review_requested", "occurredAt": "2026-10-22T12:03:00Z", "targetTeam": "acme/platform" }

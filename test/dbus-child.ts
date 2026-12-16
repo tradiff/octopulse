@@ -128,7 +128,7 @@ try {
   assert.equal(await desktop.submit(plain, signal), 'sent');
   const canceled = new AbortController(); canceled.abort();
   assert.equal(await desktop.submit(plain, canceled.signal), 'transient');
-  const monitor = new Monitor(profile.store, new VirtualClock('2026-10-22T12:00:00Z'), 'alex', [], '2026-10-21T00:00:00Z');
+  const monitor = new Monitor(profile.store, new VirtualClock('2026-10-22T12:00:00Z'), 'alex', []);
   monitor.track(Snapshot.parse({ id: 'synthetic', repository: 'acme/widget', number: 7, title: 'Synthetic approval', author: 'alex' }), 'manual');
   notifications.capabilities = ['body-markup', 'body-images'];
   assert.equal(await desktop.submit(plain, signal), 'sent');

@@ -16,7 +16,6 @@ export class Monitor {
     private readonly clock: Clock,
     readonly user: string,
     readonly teams: string[],
-    private readonly reviewCutoff: string,
     private readonly classifier?: Classifier,
     private readonly graceMs = 7 * 86_400_000,
   ) {}
@@ -43,7 +42,7 @@ export class Monitor {
         this.store.saveStaged(batch.id, { ...batch.data, generation: pr.generation });
       }
       const direct = this.currentRequest(snapshot);
-      const team = snapshot.state === 'open' ? snapshot.requestedTeams.find(name => this.teams.includes(canonical(name))) : undefined;
+      const team = snapshot.state === 'open' && !snapshot.draft ? snapshot.requestedTeams.find(name => this.teams.includes(canonical(name))) : undefined;
       if ((direct || team) && !this.own(pr)) {
         const event: Event = {
           source: 'timeline', id: `current-review:${pr.generation}`, kind: 'review_requested',
@@ -172,12 +171,9 @@ export class Monitor {
         .flatMap(batch => batch.data.observation.workflows ?? []).filter(run => run.jobsComplete);
       const result = evaluateCi(head, pr.ci[head], runs, this.clock.now());
       pr.ci[head] = result.state;
-      if (!pr.baselineComplete && result.state.uncertain) {
-        this.save(pr);
-        return;
-      }
       if (result.event && !known.has(eventKey(result.event))) fresh.set(eventKey(result.event), { event: result.event, observedAt: this.clock.now() });
     }
+    const baselineReady = pr.baselineComplete || !pr.snapshot.head || !pr.ci[pr.snapshot.head]!.uncertain;
     if (pr.baselineComplete && this.own(pr) && pr.snapshot.state === 'open' && mergeConflict === true && pr.mergeConflict === false) {
       const event: Event = {
         source: 'timeline', id: `merge-conflict:${pr.generation}:${pr.revision}`, kind: 'merge_conflict',
@@ -185,7 +181,9 @@ export class Monitor {
       };
       fresh.set(eventKey(event), { event, observedAt: this.clock.now() });
     }
-    const events = [...fresh.values()].sort((a, b) => compareEvents(a.event, b.event));
+    const events = [...fresh.values()]
+      .filter(({ event }) => baselineReady || event.kind === 'review_requested' || event.kind === 'ready_for_review')
+      .sort((a, b) => compareEvents(a.event, b.event));
     const all = [...history.map(activity => activity.event), ...events.map(item => item.event)];
     const latestRequest = events.findLast(({ event }) => this.eligibleRequest(pr, event))?.event;
     const linkedReviews = new Set(all.flatMap(event => event.kind === 'inline_comment' && event.reviewId ? [event.reviewId] : []));
@@ -203,7 +201,7 @@ export class Monitor {
       if (redundantWrapper || redundantClose) {
         activity.decision = redundantWrapper ? 'redundant_wrapper' : 'redundant_close';
         activity.visible = false;
-      } else if (!pr.baselineComplete) activity.decision = 'baseline';
+      } else if (!pr.baselineComplete && event.kind !== 'review_requested' && event.kind !== 'ready_for_review') activity.decision = 'baseline';
       else if (event.kind === 'commit') activity.decision = 'commit_timeline_only';
       else if (event.kind.startsWith('ci_')) {
         if (!this.own(pr)) activity.decision = 'non_owned_ci';
@@ -211,6 +209,9 @@ export class Monitor {
       else if (event.kind === 'review_requested') {
         if (!this.eligibleRequest(pr, event)) activity.decision = 'review_request_ineligible';
         else if (event !== latestRequest) activity.decision = 'superseded_request';
+      } else if (event.kind === 'ready_for_review') {
+        if (pr.snapshot.state !== 'open' || pr.snapshot.draft) activity.decision = 'review_request_ineligible';
+        else if (pr.reviewAlertAt && Date.parse(event.occurredAt) <= Date.parse(pr.reviewAlertAt)) activity.decision = 'superseded_request';
       } else if (['comment', 'inline_comment', 'review', 'approval', 'changes_requested'].includes(event.kind)) {
         if (activity.actorType === 'bot' && !this.own(pr)) activity.decision = 'bot_non_owned';
         else if (activity.actorType === 'bot' && event.body.trim()) {
@@ -240,6 +241,10 @@ export class Monitor {
       const combined = [...history, ...decisions];
       const eligible = decisions.filter(item => item.decision === 'eligible').map(item => item.event);
       if (eligible.length) this.prepare(pr, eligible, combined);
+      if (!baselineReady) {
+        this.save(pr);
+        return;
+      }
       const reviewBatch = batches.findLast(batch => batch.data.observation.sources.reviews === 'complete');
       this.save({ ...pr, baselineComplete: true, mergeConflict, reviews: reviewBatch?.data.observation.reviews ?? pr.reviews,
         fetchState: observation.fetchState ?? pr.fetchState });
@@ -303,9 +308,8 @@ export class Monitor {
     const team = canonical(event.targetTeam ?? '');
     return event.kind === 'review_requested' && this.actorType(event) !== 'self'
       && ((canonical(event.targetUser ?? '') === canonical(this.user) && this.currentRequest(pr.snapshot))
-        || (team !== '' && pr.snapshot.state === 'open' && this.teams.includes(team)
+        || (team !== '' && pr.snapshot.state === 'open' && !pr.snapshot.draft && this.teams.includes(team)
           && pr.snapshot.requestedTeams.some(requested => canonical(requested) === team)))
-      && Date.parse(event.occurredAt) > Date.parse(this.reviewCutoff)
       && (!pr.reviewAlertAt || Date.parse(event.occurredAt) > Date.parse(pr.reviewAlertAt));
   }
   private actorType(event: Event): Activity['actorType'] {

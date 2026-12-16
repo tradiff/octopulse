@@ -34,7 +34,7 @@ async function setup(t: TestContext) {
   const path = join(directory, 'state.sqlite');
   const store = new Store(path);
   const clock = new VirtualClock(T);
-  const monitor = new Monitor(store, clock, 'alex', [], T);
+  const monitor = new Monitor(store, clock, 'alex', []);
   monitor.track(snapshot, 'manual');
   t.after(async () => { await monitor.stop(); store.close(); await rm(directory, { recursive: true, force: true }); });
   return { directory, path, store, clock, monitor };

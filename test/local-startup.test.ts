@@ -18,10 +18,10 @@ test('saved PRs, activity, notification history, identity and teams serve while 
   configureProfile(directory, config);
   const clock = new VirtualClock(T);
   const profile = new Profile(directory);
-  profile.store.bindIdentity('alex', T);
+  profile.store.bindIdentity('alex');
   profile.store.setMetadata('teams', JSON.stringify(['acme/platform']));
   profile.store.setMetadata('discoveryComplete', T);
-  const monitor = new Monitor(profile.store, clock, 'alex', ['acme/platform'], T);
+  const monitor = new Monitor(profile.store, clock, 'alex', ['acme/platform']);
   const snapshot = Snapshot.parse({ id: '101', number: 7, repository: 'acme/widget', title: 'Saved PR', author: 'bea', requestedReviewers: ['alex'] });
   monitor.track(snapshot, 'manual');
   await monitor.observe({ snapshot, sources: completeSources, events: [{ source: 'issue_comment', id: 'hello', kind: 'comment',
@@ -94,7 +94,7 @@ test('fresh local health is listening before the first GitHub request, then back
 test('identity failure leaves saved data available and background initialization can retry without restarting', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   configureProfile(directory, config);
-  const profile = new Profile(directory); profile.store.bindIdentity('alex', T); profile.close();
+  const profile = new Profile(directory); profile.store.bindIdentity('alex'); profile.close();
   let login = 'different';
   const clock = new VirtualClock(T);
   const requests: string[] = [];
@@ -119,7 +119,7 @@ test('identity failure leaves saved data available and background initialization
 test('shutdown drains local request handlers before closing their profile', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   configureProfile(directory, config);
-  const profile = new Profile(directory); profile.store.bindIdentity('alex', T); profile.close();
+  const profile = new Profile(directory); profile.store.bindIdentity('alex'); profile.close();
   const app = await startApplication(directory, new VirtualClock(T), new RecordingDesktop(), new AbortController().signal, 0,
     async () => new Promise<Response>(() => {}));
   t.after(() => app.stop());

@@ -16,7 +16,7 @@ test('version 0 profiles migrate saved data and schedule missing review targets'
   let store = new Store(path);
   const clock = new VirtualClock('2026-10-22T12:00:00Z');
   const snapshot = Snapshot.parse({ id: 'A', repository: 'acme/widget', number: 7, title: 'Saved PR', author: 'alex' });
-  new Monitor(store, clock, 'alex', [], clock.now()).track(snapshot, 'manual');
+  new Monitor(store, clock, 'alex', []).track(snapshot, 'manual');
   const event = Event.parse({ source: 'issue_comment', id: 'saved', kind: 'comment', occurredAt: clock.now(), body: 'Saved' });
   store.saveActivity('A', { event, observedAt: clock.now(), actorType: 'human_other', decision: 'eligible', classification: null, visible: true });
   store.insertNotification({ intent: { prId: 'A', kind: 'activity', events: ['issue_comment:saved'], title: 'Saved', body: 'Saved',
@@ -45,8 +45,8 @@ test('schema upgrade atomically preserves activity, notification history and pen
   const clock = new VirtualClock('2026-10-22T12:00:00Z');
   let store = new Store(path);
   const snapshot = Snapshot.parse({ id: 'A', repository: 'acme/widget', number: 7, title: 'Saved PR', author: 'alex' });
-  new Monitor(store, clock, 'alex', [], clock.now()).track(snapshot, 'manual');
-  store.bindIdentity('alex', clock.now());
+  new Monitor(store, clock, 'alex', []).track(snapshot, 'manual');
+  store.bindIdentity('alex');
   store.close();
   const activity = { event: Event.parse({ source: 'issue_comment', id: 'saved', kind: 'comment', occurredAt: clock.now(),
     actor: { login: 'bea' }, body: 'Please fix this' }), observedAt: clock.now(), actorType: 'human_other',
@@ -99,7 +99,7 @@ test('schema upgrade preserves pending polling work, raw-input retention and exa
   const event = Event.parse({ source: 'issue_comment', id: 'pending', kind: 'comment', occurredAt: '2020-01-01T00:00:00Z',
     actor: { login: 'bea' }, body: 'Recover this activity' });
   let store = new Store(path);
-  const monitor = new Monitor(store, clock, 'alex', [], clock.now());
+  const monitor = new Monitor(store, clock, 'alex', []);
   monitor.track(snapshot, 'manual');
   await monitor.observe({ snapshot, sources: completeSources, events: [] });
   const oldRaw = store.rawInput('A', 'comments', { body: 'Old completed payload' }, event.occurredAt);
@@ -137,7 +137,7 @@ test('schema upgrade preserves pending polling work, raw-input retention and exa
     store.prune(clock.now(), 1);
     assert.deepEqual(store.rawInputs('A').map(input => input.id), [recentRaw, pendingRaw]);
     assert.equal(store.staged('A').length, 1);
-    const recovered = new Monitor(store, clock, 'alex', [], clock.now());
+    const recovered = new Monitor(store, clock, 'alex', []);
     const collector = new Collector(store, clock, { async request(_pr, request) {
       return { status: 200, items: request.resource === 'detail' ? [snapshot] : [], next: null, validator: null };
     } });

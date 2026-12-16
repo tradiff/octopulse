@@ -40,7 +40,7 @@ export function openRuntime(directory: string, clock: Clock, desktop: RuntimeDes
     let retryAt = 0;
     let updating = false;
     const savedTeams = () => z.array(z.string()).parse(JSON.parse(store.metadata('teams') ?? '[]'));
-    const savedMonitor = () => new Monitor(store, clock, store.metadata('login') ?? '', savedTeams(), store.metadata('reviewBaseline') ?? clock.now(), undefined, config.timings.grace_period);
+    const savedMonitor = () => new Monitor(store, clock, store.metadata('login') ?? '', savedTeams(), undefined, config.timings.grace_period);
     let cached = savedMonitor();
     const initialize = (): Promise<void> => {
       if (stopped || connectionSignal.aborted) return Promise.reject(new Error('Runtime is stopped'));
@@ -139,7 +139,7 @@ async function connectRuntime(config: Config, profile: Profile, logs: Diagnostic
     phase = 'profile identity binding';
     const pending = z.array(z.string()).parse(JSON.parse(store.metadata('reviewRefreshPending') ?? '[]'));
     const initialized = store.metadata('login') === login && store.metadata('discoveryComplete') !== undefined && pending.length === 0;
-    const baseline = store.bindIdentity(login, clock.now());
+    store.bindIdentity(login);
     let teams: string[] = [];
     try {
       teams = await github.teams(signal);
@@ -147,7 +147,7 @@ async function connectRuntime(config: Config, profile: Profile, logs: Diagnostic
     } catch { signal.throwIfAborted(); logs.write('warn', 'GitHub team lookup failed'); }
     signal.throwIfAborted();
     const classifier = config.system_one ? new SystemOne(config.system_one, fetch) : undefined;
-    const core = new Monitor(store, clock, login, teams, baseline, classifier, config.timings.grace_period);
+    const core = new Monitor(store, clock, login, teams, classifier, config.timings.grace_period);
     monitor = core;
     const collector = new Collector(store, clock, github);
     const delivery = new Delivery(store, clock, typeof desktop === 'function' ? desktop(store, login) : desktop,

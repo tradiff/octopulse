@@ -7,7 +7,7 @@ if (!directory) throw new Error('Expected disposable profile');
 const profile = new Profile(directory);
 const clock = new VirtualClock('2026-10-22T12:00:00Z');
 const snapshot = profile.store.pr('A')!.snapshot;
-const monitor = new Monitor(profile.store, clock, 'alex', [], '2026-10-21T12:00:00Z', {
+const monitor = new Monitor(profile.store, clock, 'alex', [], {
   async classify() { process.exit(75); },
 });
 await monitor.observe({ snapshot, sources: completeSources, events: [{

@@ -42,7 +42,7 @@ async function setup(t: TestContext) {
   const store = new Store(join(directory, 'state.sqlite'));
   t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
   const clock = new VirtualClock(T);
-  const monitor = new Monitor(store, clock, 'alex', [], T);
+  const monitor = new Monitor(store, clock, 'alex', []);
   monitor.track(snapshot, 'manual');
   await monitor.observe({ snapshot, sources: completeSources, events: [] });
   return { directory, store, clock, monitor };
@@ -378,7 +378,7 @@ test('discovery delivers one sticky notification for an outstanding team review 
     assert.equal(runtime.profile.store.notifications().length, 1);
     const activity = runtime.profile.store.activities('101').find(item => item.event.id === '66')!;
     assert.equal(activity.event.targetTeam, 'acme/platform');
-    assert.equal(activity.decision, 'baseline');
+    assert.equal(activity.decision, 'review_request_ineligible');
   } finally { await runtime.stop(); }
 });
 
@@ -427,11 +427,12 @@ test('capped startup discovery fails after preserving successful PR details and 
   profile.close();
 });
 
-test('identity binding is case insensitive, restart-stable, and rejects an account switch', async t => {
+test('identity binding is case insensitive and rejects an account switch', async t => {
   const { store } = await setup(t);
-  assert.equal(store.bindIdentity('Alex', T), T);
-  assert.equal(store.bindIdentity('aLEX', '2027-01-01T00:00:00Z'), T);
-  assert.throws(() => store.bindIdentity('different', T), /fresh profile/);
+  store.bindIdentity('Alex');
+  assert.equal(store.metadata('login'), 'alex');
+  store.bindIdentity('aLEX');
+  assert.throws(() => store.bindIdentity('different'), /fresh profile/);
   assert.equal(store.metadata('login'), 'alex');
 });
 
@@ -459,7 +460,7 @@ test('raw retention keeps unfinished and boundary payloads; schema version and i
   const old = store.rawInput('101', 'comments', { body: 'processed' }, '2026-09-22T11:59:59.999Z');
   const boundary = store.rawInput('101', 'comments', { body: 'boundary' }, '2026-09-22T12:00:00Z');
   const unfinished = store.rawInput('101', 'comments', { body: 'unfinished' }, '2020-01-01T00:00:00Z');
-  store.completeRaw('101', [old, boundary]); store.bindIdentity('Alex', T);
+  store.completeRaw('101', [old, boundary]); store.bindIdentity('Alex');
   store.prune(T, 30 * 86_400_000); store.prune(T, 30 * 86_400_000); store.reclaim();
   assert.deepEqual(store.rawInputs('101').map(item => item.id), [boundary, unfinished]);
   assert.equal(store.metadata('login'), 'alex');
@@ -470,8 +471,8 @@ test('raw retention keeps unfinished and boundary payloads; schema version and i
 test('profile reopen preserves existing records and rejects newer unknown schemas without downgrading', async t => {
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, 'state.sqlite');
-  let store = new Store(path); const monitor = new Monitor(store, new VirtualClock(T), 'alex', [], T);
-  monitor.track(snapshot, 'manual'); monitor.untrack('101'); store.bindIdentity('alex', T); store.close();
+  let store = new Store(path); const monitor = new Monitor(store, new VirtualClock(T), 'alex', []);
+  monitor.track(snapshot, 'manual'); monitor.untrack('101'); store.bindIdentity('alex'); store.close();
   store = new Store(path); assert.equal(store.pr('101')!.manualUntracked, true); assert.equal(store.metadata('login'), 'alex'); store.close();
   let db = new Database(path); db.pragma('user_version = 99'); db.close();
   assert.throws(() => new Store(path), /newer/);
@@ -482,9 +483,9 @@ test('interrupted review-target refresh resumes after a partial failure', async 
   const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
   configureProfile(directory, configInput);
   const profile = new Profile(directory);
-  const monitor = new Monitor(profile.store, new VirtualClock(T), 'alex', [], T);
+  const monitor = new Monitor(profile.store, new VirtualClock(T), 'alex', []);
   monitor.track(snapshot, 'manual'); monitor.track({ ...snapshot, id: '102', number: 8 }, 'manual'); monitor.untrack('101');
-  profile.store.bindIdentity('alex', T);
+  profile.store.bindIdentity('alex');
   profile.store.setMetadata('discoveryComplete', T);
   profile.store.setMetadata('reviewRefreshPending', JSON.stringify(['101', '102']));
   profile.close();
@@ -657,9 +658,9 @@ test('offline maintenance refuses a live profile, then reclaims privately withou
   const settings = new Settings(profile.store, {});
   settings.update({ github: {}, history: { raw_payload_retention: '1 day' } });
   const now = new Date().toISOString();
-  const monitor = new Monitor(profile.store, { now: () => now }, 'alex', [], now);
+  const monitor = new Monitor(profile.store, { now: () => now }, 'alex', []);
   monitor.track(snapshot, 'manual');
-  profile.store.bindIdentity('alex', now);
+  profile.store.bindIdentity('alex');
   const old = profile.store.rawInput('101', 'comments', { body: 'old' }, new Date(Date.now() - 2 * 86_400_000).toISOString());
   const recent = profile.store.rawInput('101', 'comments', { body: 'recent' }, new Date(Date.now() - 3_600_000).toISOString());
   const unfinished = profile.store.rawInput('101', 'comments', { body: 'unfinished' }, new Date(Date.now() - 3 * 86_400_000).toISOString());

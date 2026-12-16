@@ -125,14 +125,11 @@ export class Store {
     this.db.prepare('INSERT INTO metadata VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
   }
 
-  bindIdentity(login: string, now: string): string {
-    return this.transaction(() => {
+  bindIdentity(login: string): void {
+    this.transaction(() => {
       const saved = this.metadata('login');
       if (saved && saved !== canonical(login)) throw new Error('Profile belongs to another login; select a fresh profile');
       this.setMetadata('login', canonical(login));
-      const baseline = this.metadata('reviewBaseline') ?? Instant.parse(now);
-      this.setMetadata('reviewBaseline', baseline);
-      return baseline;
     });
   }
 

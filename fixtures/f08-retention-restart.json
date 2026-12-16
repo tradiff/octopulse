@@ -17,7 +17,7 @@
     { "action": "prune", "retentionMs": 2592000000 }, { "action": "prune", "retentionMs": 2592000000 },
     { "action": "reclaim" }, { "action": "restart" },
     { "action": "expect", "state": {
-      "identity": "alex", "reviewBaseline": "2026-10-22T12:00:00.000Z",
+      "identity": "alex",
       "prs": { "A": { "pendingEvents": ["issue_comment:unfinished"], "pendingObservations": 1,
         "activities": [{ "key": "issue_comment:old" }, { "key": "issue_comment:boundary" }, { "key": "issue_comment:new" }] } },
       "notifications": [{ "status": "sent", "events": ["issue_comment:old", "issue_comment:boundary", "issue_comment:new"] }]
@@ -28,7 +28,7 @@
     ] },
     { "action": "deliver" }, { "action": "untrack", "pr": "A" }, { "action": "restart" },
     { "action": "expect", "state": {
-      "identity": "alex", "reviewBaseline": "2026-10-22T12:00:00.000Z",
+      "identity": "alex",
       "prs": { "A": { "manualUntracked": true, "pendingObservations": 0,
         "activities": [{ "body": "Old" }, { "body": "Boundary" }, { "body": "New" }, { "body": "Unfinished" }] } },
       "notifications": [{ "status": "sent" }, { "status": "sent", "events": ["issue_comment:unfinished"] }], "submissions": [{}, {}]
