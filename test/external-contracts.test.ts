@@ -162,6 +162,7 @@ test('GitHub wire collector preserves source namespaces, reviewers, teams, commi
   await monitor.poll('101', (pr, signal) => collector.collect(pr, signal));
   assert.deepEqual(store.activities('101').map(item => `${item.event.source}:${item.event.id}`), ['ci:head:1:failure', 'inline_comment:55', 'issue_comment:55', 'review:55', 'review:57', 'timeline:66', 'timeline:revision']);
   assert.equal(store.activities('101').find(item => item.event.id === '57')!.event.actor, null);
+  assert.equal(store.activities('101').find(item => item.event.id === '66')!.event.targetTeam, 'acme/platform');
   assert.equal(store.pr('101')!.reviews.length, 1);
   assert.deepEqual(store.pr('101')!.snapshot.requestedTeams, ['acme/platform']);
   assert.equal(store.pr('101')!.ci.head!.selected[0]!.jobs[0]!.attempt, 2);
@@ -343,6 +344,42 @@ test('failed discovery drains in-flight details before rejecting and does not st
   release(); await rejected;
   assert.equal(started, 4);
   assert.equal(finished, 3);
+});
+
+test('discovery delivers one sticky notification for an outstanding team review request', async t => {
+  const directory = await temporaryProfile(); t.after(() => rm(directory, { recursive: true, force: true }));
+  configureProfile(directory, configInput);
+  const clock = new VirtualClock(T), desktop = new RecordingDesktop();
+  const fetch: Fetch = async input => {
+    const url = new URL(input);
+    if (url.pathname === '/user') return json({ login: 'alex' });
+    if (url.pathname === '/user/teams') return json([{ slug: 'Platform', organization: { login: 'ACME' } }]);
+    if (url.pathname === '/search/issues') {
+      const items = url.searchParams.get('q')?.includes('review-requested:alex') ? [{
+        id: 999, number: 7, repository_url: 'https://api.github.com/repos/acme/widget',
+        pull_request: { url: 'https://api.github.com/repos/acme/widget/pulls/7' },
+      }] : [];
+      return json({ total_count: items.length, incomplete_results: false, items });
+    }
+    if (url.pathname.endsWith('/pulls/7')) return json({ ...wirePr, user: { login: 'bea' },
+      requested_teams: [{ slug: 'Platform', organization: { login: 'ACME' } }] });
+    if (url.pathname.endsWith('/timeline')) return json([{
+      event: 'review_requested', id: 66, actor: { login: 'bea' }, requested_team: { slug: 'Platform' }, created_at: T,
+    }]);
+    if (url.pathname.endsWith('/actions/runs')) return json({ total_count: 0, workflow_runs: [] });
+    return json([]);
+  };
+  const runtime = await startRuntime(directory, clock, desktop, signal(), fetch);
+  try {
+    assert.deepEqual(runtime.teams, ['acme/platform']);
+    runtime.tick(); await runtime.scheduler.idle();
+    assert.deepEqual(desktop.submissions.map(item => [item.events, item.expiryMs]), [[['timeline:current-review:1'], 0]]);
+    clock.set('2026-10-22T12:01:00Z'); runtime.tick(); await runtime.scheduler.idle();
+    assert.equal(runtime.profile.store.notifications().length, 1);
+    const activity = runtime.profile.store.activities('101').find(item => item.event.id === '66')!;
+    assert.equal(activity.event.targetTeam, 'acme/platform');
+    assert.equal(activity.decision, 'baseline');
+  } finally { await runtime.stop(); }
 });
 
 test('startup resolves GitHub identity, team failure warns, discovery deduplicates and preserves manual untrack', async t => {

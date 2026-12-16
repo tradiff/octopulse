@@ -42,10 +42,12 @@ export class Monitor {
       for (const batch of this.store.staged(snapshot.id)) {
         this.store.saveStaged(batch.id, { ...batch.data, generation: pr.generation });
       }
-      if (this.currentRequest(snapshot) && !this.own(pr)) {
+      const direct = this.currentRequest(snapshot);
+      const team = snapshot.state === 'open' ? snapshot.requestedTeams.find(name => this.teams.includes(canonical(name))) : undefined;
+      if ((direct || team) && !this.own(pr)) {
         const event: Event = {
           source: 'timeline', id: `current-review:${pr.generation}`, kind: 'review_requested',
-          occurredAt: this.clock.now(), actor: null, body: '', targetUser: this.user,
+          occurredAt: this.clock.now(), actor: null, body: '', ...(direct ? { targetUser: this.user } : { targetTeam: team! }),
         };
         this.prepare(pr, [event], []);
         pr.reviewAlertAt = this.clock.now();
@@ -298,8 +300,11 @@ export class Monitor {
     return snapshot.state === 'open' && snapshot.requestedReviewers.some(login => canonical(login) === canonical(this.user));
   }
   private eligibleRequest(pr: PullRequest, event: Event): boolean {
+    const team = canonical(event.targetTeam ?? '');
     return event.kind === 'review_requested' && this.actorType(event) !== 'self'
-      && canonical(event.targetUser ?? '') === canonical(this.user) && this.currentRequest(pr.snapshot)
+      && ((canonical(event.targetUser ?? '') === canonical(this.user) && this.currentRequest(pr.snapshot))
+        || (team !== '' && pr.snapshot.state === 'open' && this.teams.includes(team)
+          && pr.snapshot.requestedTeams.some(requested => canonical(requested) === team)))
       && Date.parse(event.occurredAt) > Date.parse(this.reviewCutoff)
       && (!pr.reviewAlertAt || Date.parse(event.occurredAt) > Date.parse(pr.reviewAlertAt));
   }

@@ -198,7 +198,7 @@ export class DesktopAdapter implements Desktop {
       if (capabilities.includes('body-markup')) {
         body = escape(body);
         if (pr) {
-          summary = 'PR activity';
+          summary = body.trim() ? '' : 'PR activity';
           if (events.length && events.length === intent.events.length) {
             const activity = desktopActivity(events);
             summary = activity.summary;
@@ -215,12 +215,12 @@ export class DesktopAdapter implements Desktop {
           }
           const repository = repositoryImage ? `<img src="${escape(pathToFileURL(repositoryImage).href)}" alt="" width="18" height="18"/> ` : '';
           // Plasma can wrap between inline images and names, so start the author on a fresh line.
-          body = `${repository}${escape(githubLabel(pr.snapshot.repository, hiddenOwners))} · ${escape(shortened(pr.snapshot.title, 52))}<br/>${image}${loginLabel(pr.snapshot.author)}<br/>&#160;<br/><b>${escape(summary)}</b><br/>${body}`;
+          body = `${repository}${escape(githubLabel(pr.snapshot.repository, hiddenOwners))} · ${escape(shortened(pr.snapshot.title, 52))}<br/>${image}${loginLabel(pr.snapshot.author)}<br/>&#160;<br/>${summary ? `<b>${escape(summary)}</b><br/>` : ''}${body}`;
           summary = '';
         }
       } else if (pr) {
-        const activity = events.length && events.length === intent.events.length ? desktopActivity(events).summary : 'PR activity';
-        body = `${githubLabel(pr.snapshot.repository, hiddenOwners)} · ${shortened(pr.snapshot.title, 52)}\n${pr.snapshot.author}\n\n${activity}\n${body}`;
+        const activity = events.length && events.length === intent.events.length ? desktopActivity(events).summary : body.trim() ? '' : 'PR activity';
+        body = `${githubLabel(pr.snapshot.repository, hiddenOwners)} · ${shortened(pr.snapshot.title, 52)}\n${pr.snapshot.author}\n\n${activity ? `${activity}\n` : ''}${body}`;
         summary = '';
       }
       const id = await this.transport.notify({

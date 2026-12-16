@@ -538,15 +538,17 @@ function renderHistory(data: HistoryPage): void {
   for (const record of data.items) {
     const card = node('article', undefined, 'notification');
     const preview = node('div', undefined, 'notification-preview');
-    const heading = node('div', record.presentation?.summary.replace(/^✅ /u, '') ?? 'PR activity', 'notification-header');
-    if (record.presentation?.summary === '✅ Approved') {
-      const icon = node('span', undefined, 'event-icon'); icon.append(reviewerIcon('approvers')); heading.prepend(icon);
+    const summary = record.presentation?.summary ?? (record.intent.body.trim() ? '' : 'PR activity');
+    const heading = summary ? node('div', summary.replace(/^✅ /u, ''), 'notification-header') : null;
+    if (summary === '✅ Approved') {
+      const icon = node('span', undefined, 'event-icon'); icon.append(reviewerIcon('approvers')); heading!.prepend(icon);
     }
     const { state, title, repository, author, tracking } = prIdentity(record.pr);
     title.id = `notification-${record.id}`; card.setAttribute('aria-labelledby', title.id);
     const context = node('div', undefined, 'notification-context');
     context.append(repository, ' · ', title, node('br'), author);
-    preview.append(state, context, heading);
+    preview.append(state, context);
+    if (heading) preview.append(heading);
     const body = node('div', undefined, 'notification-body');
     if (record.presentation) {
       for (const update of record.presentation.updates) {

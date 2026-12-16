@@ -42,8 +42,9 @@ test('rich desktop layout has an unconditional context separator, compact update
   assert.equal(saved.body, 'cam: ✅ approved: Approved');
   const comment = history.find(activity => activity.event.kind === 'comment')!.event;
   let sent!: DesktopMessage;
+  let rich = true;
   const adapter = new DesktopAdapter(fixture.store, 'alex', {
-    async capabilities() { return ['body-markup', 'actions']; },
+    async capabilities() { return rich ? ['body-markup', 'actions'] : []; },
     async notify(message) { sent = message; return 1; },
   });
   const signal = new AbortController().signal;
@@ -60,8 +61,16 @@ test('rich desktop layout has an unconditional context separator, compact update
   }
   assert.equal(await adapter.submit({ ...saved, events: ['review:expired'], body: 'Saved <text>\n\nNext' }, signal), 'sent');
   assert.equal(sent.summary, '');
-  assert.ok(sent.body.startsWith('acme/widget · Make workflow retries reliable<br/>alex<br/>&#160;<br/><b>PR activity</b><br/>'));
+  assert.ok(sent.body.startsWith('acme/widget · Make workflow retries reliable<br/>alex<br/>&#160;<br/>Saved &lt;text&gt;'));
   assert.ok(sent.body.endsWith('Saved &lt;text&gt;<br/><br/>Next'));
+  rich = false;
+  assert.equal(await adapter.submit({ ...saved, events: ['review:expired'], body: 'Saved <text>\n\nNext' }, signal), 'sent');
+  assert.equal(String(sent.body), 'acme/widget · Make workflow retries reliable\nalex\n\nSaved <text>\n\nNext');
+  assert.equal(await adapter.submit({ ...saved, events: ['review:expired'], body: '' }, signal), 'sent');
+  assert.equal(String(sent.body), 'acme/widget · Make workflow retries reliable\nalex\n\nPR activity\n');
+  rich = true;
+  assert.equal(await adapter.submit({ ...saved, events: ['review:expired'], body: '' }, signal), 'sent');
+  assert.ok(sent.body.endsWith('<b>PR activity</b><br/>'));
   assert.equal(await adapter.submit({ ...saved, prId: 'missing', title: 'Saved title', body: 'Saved <text>' }, signal), 'sent');
   assert.equal(sent.summary, 'Saved title');
   assert.equal(sent.body, 'Saved &lt;text&gt;');
@@ -70,6 +79,30 @@ test('rich desktop layout has an unconditional context separator, compact update
   assert.equal(sent.body, 'Fix settings');
   assert.equal(sent.icon, 'dialog-warning');
   assert.deepEqual(sent.actions, ['default', 'Open Settings']);
+});
+
+test('initial and new team review requests render as sticky desktop notifications', async t => {
+  const fixture = await webFixture(); t.after(() => fixture.close());
+  const initial = fixture.store.notifications().find(record => record.data.intent.prId === 'C')!.data.intent;
+  fixture.clock.set('2026-10-22T12:01:00Z');
+  const event = Event.parse({ source: 'timeline', id: 'team-review', kind: 'review_requested', targetTeam: 'acme/platform',
+    occurredAt: fixture.clock.now(), actor: { login: 'cam' } });
+  await fixture.monitor.observe({ snapshot: fixture.store.pr('C')!.snapshot, sources: completeSources, events: [event] });
+  const recent = fixture.store.notifications().find(record => record.data.intent.events.includes(eventKey(event)))!.data.intent;
+  const messages: DesktopMessage[] = [];
+  const adapter = new DesktopAdapter(fixture.store, 'alex', {
+    async capabilities() { return ['body-markup']; }, async notify(message) { messages.push(message); return 1; },
+  });
+  for (const request of [initial, recent]) {
+    assert.equal(await adapter.submit(request, new AbortController().signal), 'sent');
+  }
+  assert.equal(messages.length, 2);
+  for (const message of messages) {
+    assert.equal(message.expireTimeout, 0);
+    assert.match(message.body, /review requested/i);
+  }
+  assert.doesNotMatch(messages[0]!.body, /<b>PR activity<\/b>/);
+  assert.match(messages[1]!.body, /<b>Review requested<\/b>/);
 });
 
 test('desktop keeps hyphenated identities intact without changing stored logins, excerpts or plain text', async t => {

@@ -53,7 +53,9 @@
     ], "events": [
       { "source": "timeline", "id": "team", "kind": "review_requested", "occurredAt": "2026-10-22T12:03:00Z", "targetTeam": "acme/platform" }
     ] },
-    { "action": "expect", "state": { "prs": { "B": { "queue": "needs-my-review", "reviewers": { "alex": "changes_requested" } } }, "notifications": [{}, {}] } },
+    { "action": "deliver" },
+    { "action": "expect", "state": { "prs": { "B": { "queue": "needs-my-review", "reviewers": { "alex": "changes_requested" } } },
+      "notifications": [{}, {}, { "events": ["timeline:team"], "expiryMs": 0, "status": "sent" }] } },
     { "action": "observe", "pr": "B", "snapshot": { "state": "closed", "requestedReviewers": ["alex"] }, "reviews": [
       { "id": "r1", "reviewer": { "login": "alex" }, "state": "changes_requested", "submittedAt": "2026-10-22T12:01:00Z" }
     ] },
@@ -62,7 +64,7 @@
     { "action": "untrack", "pr": "B" },
     { "action": "restart" },
     { "action": "track", "pr": "B", "origin": "discovery", "snapshot": { "state": "open", "requestedTeams": [] } },
-    { "action": "expect", "state": { "prs": { "B": { "tracked": false, "manualUntracked": true } }, "notifications": [{}, {}] } },
+    { "action": "expect", "state": { "prs": { "B": { "tracked": false, "manualUntracked": true } }, "notifications": [{}, {}, {}] } },
     { "action": "clock", "at": "2026-10-22T13:00:00Z" },
     { "action": "track", "pr": "B" },
     { "action": "observe", "pr": "B", "events": [
@@ -74,11 +76,11 @@
     { "action": "track", "pr": "B" },
     { "action": "expect", "state": {
       "prs": { "B": { "tracked": true, "manualUntracked": false, "baselineComplete": true, "activities": [
-        {}, {}, {}, {}, {}, { "key": "timeline:team", "decision": "review_request_ineligible" },
+        {}, {}, {}, {}, {}, { "key": "timeline:team", "decision": "eligible" },
         { "key": "issue_comment:inactive-backlog", "decision": "baseline" }
       ] } },
-      "notifications": [{ "status": "sent" }, { "status": "sent" }, { "events": ["timeline:current-review:3"], "status": "sent", "expiryMs": 0 }],
-      "submissions": [{}, {}, {}], "providerCalls": []
+      "notifications": [{ "status": "sent" }, { "status": "sent" }, { "status": "sent" }, { "events": ["timeline:current-review:3"], "status": "sent", "expiryMs": 0 }],
+      "submissions": [{}, {}, {}, {}], "providerCalls": []
     } }
   ]
 }

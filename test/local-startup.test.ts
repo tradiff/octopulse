@@ -76,7 +76,7 @@ test('fresh local health is listening before the first GitHub request, then back
       await gate;
       return Response.json({ login: 'alex' });
     }
-    if (url.includes('/user/teams')) return Response.json([{ slug: 'platform', organization: { login: 'acme' } }]);
+    if (url.includes('/user/teams')) return Response.json([{ slug: 'Platform', organization: { login: 'ACME' } }]);
     return emptySearch();
   });
   t.after(() => app.stop());

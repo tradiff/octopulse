@@ -223,19 +223,96 @@ test('blank bot bodies bypass classifier; formal changes remain sticky without s
   assert.deepEqual(store.notifications().map(({ data }) => [data.intent.expiryMs, data.intent.sound]), [[0, 'comment'], [0, 'approval'], [0, null]]);
 });
 
-test('current-review exception uses detail, ownership and manual tracking, never stale discovery reason', async t => {
+test('current review requests for the user or their team notify once when tracked', async t => {
   const { monitor, store } = await setup(t);
   for (const [id, author, state, requestedReviewers, requestedTeams] of [
     ['stale', 'bea', 'open', [], []],
     ['closed', 'bea', 'closed', ['alex'], []],
     ['merged', 'bea', 'merged', ['alex'], []],
-    ['team', 'bea', 'open', [], ['acme/platform']],
+    ['team', 'bea', 'open', [], ['ACME/PLATFORM']],
+    ['other-team', 'bea', 'open', [], ['other/platform']],
+    ['closed-team', 'bea', 'closed', [], ['acme/platform']],
+    ['own-team', 'alex', 'open', [], ['acme/platform']],
+    ['both', 'bea', 'open', ['alex'], ['acme/platform']],
     ['own', 'ALEx', 'open', ['alex'], []],
     ['manual', 'bea', 'open', ['aLeX'], []],
+    ['manual-team', 'bea', 'open', [], ['acme/platform']],
   ] as const) {
-    monitor.track({ ...B, id, author, state, requestedReviewers, requestedTeams }, id === 'manual' ? 'manual' : 'discovery');
+    monitor.track({ ...B, id, author, state, requestedReviewers, requestedTeams }, id.startsWith('manual') ? 'manual' : 'discovery');
   }
-  assert.deepEqual(store.notifications().map(item => item.data.intent.prId), ['manual']);
+  assert.deepEqual(store.notifications().map(item => ({
+    prId: item.data.intent.prId, events: item.data.intent.events, expiryMs: item.data.intent.expiryMs,
+  })), ['team', 'both', 'manual', 'manual-team'].map(prId => ({
+    prId, events: ['timeline:current-review:1'], expiryMs: 0,
+  })));
+});
+
+test('an initial team request is sticky and its baseline event does not notify twice', async t => {
+  const { monitor, store, delivery, desktop } = await setup(t);
+  const snapshot = { ...B, id: 'team-pr', requestedTeams: ['acme/platform'] };
+  const event = { source: 'timeline', id: 'team-request', kind: 'review_requested', targetTeam: 'acme/platform',
+    occurredAt: '2026-10-22T11:59:00Z', actor: { login: 'bea' } };
+  monitor.track(snapshot, 'discovery');
+  await monitor.observe({ snapshot, sources: completeSources, events: [event] });
+  await delivery.runDue();
+  monitor.track(snapshot, 'discovery');
+  await monitor.observe({ snapshot, sources: completeSources, events: [event] });
+  await monitor.observe({ snapshot, sources: completeSources, events: [
+    { ...event, id: 'late-team-request', occurredAt: '2026-10-22T11:59:30Z' },
+  ] });
+  assert.deepEqual(store.activities(snapshot.id).map(item => item.decision), ['baseline', 'review_request_ineligible']);
+  assert.deepEqual(store.notifications().map(item => [item.data.intent.events, item.data.status, item.data.intent.expiryMs]),
+    [[['timeline:current-review:1'], 'sent', 0]]);
+  assert.equal(desktop.submissions.length, 1);
+});
+
+test('new team review requests notify only for current member-team targets', async t => {
+  const { monitor, store, delivery, desktop } = await setup(t);
+  const snapshot = { ...B, requestedReviewers: ['alex'], requestedTeams: ['ACME/PLATFORM', 'other/platform'] };
+  const base = { source: 'timeline', kind: 'review_requested', actor: { login: 'bea' } };
+  const events = [
+    { ...base, id: 'cutoff', targetTeam: 'acme/platform', occurredAt: '2026-10-21T12:00:00Z' },
+    { ...base, id: 'direct', targetUser: 'alex', occurredAt: '2026-10-22T11:58:00Z' },
+    { ...base, id: 'older', targetTeam: 'Acme/Platform', occurredAt: '2026-10-22T11:59:00Z' },
+    { ...base, id: 'latest', targetTeam: 'acme/platform', occurredAt: T },
+    { ...base, id: 'other', targetTeam: 'other/platform', occurredAt: T },
+    { ...base, id: 'self', targetTeam: 'acme/platform', occurredAt: T, actor: { login: 'alex' } },
+  ];
+  monitor.track(snapshot, 'discovery');
+  assert.equal(store.notifications().length, 0, 'An already-tracked PR does not replay its current request');
+  await monitor.observe({ snapshot, sources: completeSources, events });
+  await monitor.observe({ snapshot, sources: completeSources, events });
+  await delivery.runDue();
+  assert.deepEqual(Object.fromEntries(store.activities('B').map(item => [item.event.id, item.decision])), {
+    cutoff: 'review_request_ineligible', direct: 'superseded_request', older: 'superseded_request', latest: 'eligible',
+    other: 'review_request_ineligible', self: 'self',
+  });
+  assert.deepEqual(desktop.submissions.map(item => [item.events, item.expiryMs]), [[['timeline:latest'], 0]]);
+
+  await monitor.observe({ snapshot: { ...snapshot, requestedReviewers: [] }, sources: completeSources, events: [
+    { ...base, id: 'stale-direct', targetUser: 'alex', occurredAt: T },
+  ] });
+  await monitor.observe({ snapshot: { ...B, requestedReviewers: ['alex'] }, sources: completeSources, events: [
+    { ...base, id: 'stale-team', targetTeam: 'acme/platform', occurredAt: T },
+  ] });
+  await monitor.observe({ snapshot: { ...snapshot, state: 'closed' }, sources: completeSources, events: [
+    { ...base, id: 'closed-team', targetTeam: 'acme/platform', occurredAt: T },
+  ] });
+  assert.deepEqual(store.activities('B').slice(-3).map(item => item.decision),
+    ['review_request_ineligible', 'review_request_ineligible', 'review_request_ineligible']);
+  assert.equal(store.notifications().length, 1);
+});
+
+test('a team review request makes a same-poll activity bundle sticky', async t => {
+  const { monitor, store } = await setup(t);
+  await monitor.observe({ snapshot: { ...B, requestedTeams: ['acme/platform'] }, sources: completeSources, events: [
+    { ...comment, id: 'team-comment' },
+    { source: 'timeline', id: 'team-request', kind: 'review_requested', targetTeam: 'acme/platform',
+      occurredAt: T, actor: { login: 'bea' } },
+  ] });
+  const intent = store.notifications()[0]!.data.intent;
+  assert.deepEqual(intent.events, ['issue_comment:team-comment', 'timeline:team-request']);
+  assert.equal(intent.expiryMs, 0);
 });
 
 test('review projection survives unchanged responses and restores a masked decision', async t => {

@@ -83,6 +83,12 @@ export async function notificationHistory(page, capture) {
   check(await arranged(), 'PR context precedes the native event heading and body, with a trailing state icon');
   check(Math.abs((await first.boundingBox()).x - (await page.locator('#page-title').boundingBox()).x) < 2, 'History content and its controls share a horizontal axis');
   await capture('history-desktop.png', { fullPage: false });
+  await page.goto(origin + '/notification-history?repo=acme%2Fservice');
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('refreshed'));
+  const teamRequest = page.locator('.notification').first();
+  check(await teamRequest.locator('.notification-header').count() === 0, 'An initial review request has no generic activity heading');
+  check(await teamRequest.locator('.notification-body').textContent() === '🔍 review requested', 'An initial review request retains its saved activity');
+  await go();
   const varied = async route => {
     const response = await route.fetch(); const data = await response.json();
     data.items = data.items.slice(0, 4).map((record, index) => ({ ...record,
@@ -168,7 +174,9 @@ export async function notificationHistory(page, capture) {
         && Math.abs(badge.left - open.left) < 2 && Math.abs(open.left - resend.left) < 2;
     }), 'Rail stacks badge, age with parenthesized lag, Open PR, and Resend on aligned lines');
     check(await page.locator('.notification').nth(2).locator('.notification-delivery .tracking-status').textContent() === 'Inactive', 'Inactive tracking remains visible in delivery metadata');
-    check(await page.locator('.notification').nth(3).locator('.notification-body').textContent() === 'cam: ✅ approved: Keep the approval checklist unchanged.', 'Missing source events fall back to the saved body without rewriting review prose');
+    const fallback = page.locator('.notification').nth(3);
+    check(await fallback.locator('.notification-header').count() === 0, 'Saved activity does not need a generic heading');
+    check(await fallback.locator('.notification-body').textContent() === 'cam: ✅ approved: Keep the approval checklist unchanged.', 'Missing source events fall back to the saved body without rewriting review prose');
     for (const width of [1920, 1440, 1100, 820, 720, 390, 360]) {
       await page.setViewportSize({ width, height: 1000 });
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}: long content fits without horizontal scrolling`);
@@ -193,5 +201,17 @@ export async function notificationHistory(page, capture) {
     check(await resend.evaluate(el => getComputedStyle(el).outlineStyle === 'solid'), 'Keyboard focus on the always-visible action is clear');
     check((await resend.boundingBox()).height >= 44, 'Mobile resend has a touch-sized target');
   } finally { await page.unroute('**/api/notification-history*', varied); }
+  const emptyFallback = async route => {
+    const response = await route.fetch(); const data = await response.json();
+    const record = data.items[0];
+    data.items = [{ ...record, presentation: null, intent: { ...record.intent, body: '' } }];
+    await route.fulfill({ response, json: data });
+  };
+  await page.route('**/api/notification-history*', emptyFallback);
+  try {
+    await go();
+    check(await first.locator('.notification-header').textContent() === 'PR activity', 'An empty fallback retains an activity label');
+    check((await first.locator('.notification-body').textContent()).includes('Make workflow retries reliable'), 'An empty fallback retains its saved title');
+  } finally { await page.unroute('**/api/notification-history*', emptyFallback); }
   return { checks, status: 'pass' };
 }

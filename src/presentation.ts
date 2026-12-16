@@ -28,7 +28,7 @@ export function readable(body: string): string {
 
 const wording: Record<Event['kind'], string> = {
   comment: '💬', inline_comment: '💬', review: '💬 submitted review',
-  approval: '✅ approved', changes_requested: '❗ requested changes', review_requested: '👀 review requested',
+  approval: '✅ approved', changes_requested: '❗ requested changes', review_requested: '🔍 review requested',
   close: 'closed', merge: 'merged', reopen: 'reopened', ready_for_review: 'ready for review',
   converted_to_draft: 'converted to draft', commit: 'pushed commits', ci_failure: 'CI failed', ci_success: 'CI passed',
   merge_conflict: 'Merge conflicts',
@@ -63,7 +63,7 @@ export function desktopActivity(events: Event[], truncate = true) {
       const actor = event.kind.startsWith('ci_') ? null : event.actor;
       const text = !truncate ? readable(event.body) : bundled ? shortened(readable(event.body), 42) : excerpt(event.body);
       const comment = ['comment', 'inline_comment'].includes(event.kind);
-      const action = wording[event.kind].replace(/^[💬✅❗👀]\s*/u, '');
+      const action = wording[event.kind].replace(/^[💬✅❗🔍]\s*/u, '');
       return { actor, separator: bundled && !comment ? ' ' : ': ', action: bundled && !comment ? action : '',
         text: bundled && !comment ? `${action}${text ? `: ${text}` : ''}` : text || headings[event.kind] };
     }),
