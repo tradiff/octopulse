@@ -42,6 +42,19 @@ async function setup(t: TestContext, classifier?: Classifier) {
 
 const notify = { type: 'Choice', choice: 'notify', probabilities: { notify: 0.9, suppress: 0.1 }, confidence: 0.9 };
 
+test('same-poll approval and merge combine into one notification', async t => {
+  const { store, monitor, delivery, desktop } = await setup(t);
+  await monitor.observe({ snapshot: { ...B, state: 'merged', mergedAt: '2026-10-22T12:00:04Z' }, sources: completeSources, events: [
+    { source: 'review', id: 'approval', kind: 'approval', occurredAt: '2026-10-22T12:00:00Z', actor: { login: 'cam' }, body: '' },
+    { source: 'timeline', id: 'merge', kind: 'merge', occurredAt: '2026-10-22T12:00:04Z', actor: { login: 'bea' }, body: '' },
+  ] });
+  await delivery.runDue();
+  assert.equal(store.notifications().length, 1);
+  assert.deepEqual(desktop.submissions.map(item => ({ kind: item.kind, events: item.events, expiryMs: item.expiryMs, sound: item.sound })), [
+    { kind: 'bundled', events: ['review:approval', 'timeline:merge'], expiryMs: 10000, sound: null },
+  ]);
+});
+
 test('merge conflict notifications follow confirmed transitions and survive restart and discovery', async t => {
   const { path, store, monitor, delivery, desktop } = await setup(t);
   const observe = (mergeStatus: string | null) => monitor.observe({ snapshot: { ...A, mergeStatus }, sources: completeSources, events: [] });
@@ -189,7 +202,7 @@ test('actor × ownership × activity decision matrix', async t => {
         assert.equal(activity.visible, true, id);
         if (eligible) {
           const intent = store.notifications().at(-1)!.data.intent;
-          assert.equal(intent.kind, actor.category === 'human_other' && ['approval', 'changes_requested'].includes(item.kind) ? 'immediate' : 'bundled', id);
+          assert.equal(intent.kind, 'bundled', id);
           assert.equal(intent.sound, own ? item.sound : null, id);
           assert.equal(intent.expiryMs, (own && item.attention) || item.kind === 'ready_for_review' ? 0 : 10000, id);
         } else assert.equal(activity.delivery, 'none', id);

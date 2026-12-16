@@ -45,7 +45,7 @@
       "prs": { "B": { "queue": "needs-my-review", "reviewers": { "alex": "requested" }, "activities": [
         { "decision": "baseline" }, { "decision": "baseline" }, { "decision": "self" },
         { "key": "timeline:request2", "decision": "superseded_request" },
-        { "key": "timeline:request3", "decision": "eligible", "delivery": "immediate" }
+        { "key": "timeline:request3", "decision": "eligible", "delivery": "bundle" }
       ] } },
       "notifications": [{ "status": "sent" }, { "events": ["timeline:request3"], "expiryMs": 0, "status": "sent" }]
     } },

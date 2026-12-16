@@ -29,13 +29,15 @@ export async function webFixture(richComments = false, environment: NodeJS.Proce
   for (const snapshot of snapshots) { monitor.track(snapshot, 'manual'); await monitor.observe({ snapshot, events: [], sources: completeSources }); }
   const first = snapshots[0]!;
   await monitor.observe({ snapshot: first, sources: completeSources, events: [
-    Event.parse({ source: 'issue_comment', id: 'hello', kind: 'comment', actor: { login: 'bea' }, occurredAt: clock.now(), body: richComments ? reviewComment : '**Looks good.** Could you add a timeout regression?' }),
-    Event.parse({ source: 'issue_comment', id: 'self', kind: 'comment', actor: { login: 'alex' }, occurredAt: clock.now(), body: 'Added the test.' }),
     Event.parse({ source: 'review', id: 'approval', kind: 'approval', actor: { login: 'cam' }, occurredAt: clock.now(), body: 'Approved' }),
   ], reviews: [{ id: 'approval', reviewer: { login: 'cam', bot: false }, state: 'approved', submittedAt: clock.now() }], workflows: [{
     id: 'run1', workflowId: 'build', trigger: 'pull_request', runNumber: 1, attempt: 1, head: 'h1', name: 'Build', updatedAt: clock.now(),
     status: 'in_progress', conclusion: null, jobsComplete: true, jobs: [{ id: 'j1', name: 'Linux tests', runId: 'run1', attempt: 1, head: 'h1', status: 'in_progress', conclusion: null }],
   }] });
+  await monitor.observe({ snapshot: first, sources: completeSources, events: [
+    Event.parse({ source: 'issue_comment', id: 'hello', kind: 'comment', actor: { login: 'bea' }, occurredAt: clock.now(), body: richComments ? reviewComment : '**Looks good.** Could you add a timeout regression?' }),
+    Event.parse({ source: 'issue_comment', id: 'self', kind: 'comment', actor: { login: 'alex' }, occurredAt: clock.now(), body: 'Added the test.' }),
+  ], reviews: [{ id: 'approval', reviewer: { login: 'cam', bot: false }, state: 'approved', submittedAt: clock.now() }] });
   monitor.reconcile();
   const original = store.notifications().find(item => item.data.intent.prId === 'A')!.data;
   for (let i = 0; i < 53; i++) store.insertNotification({ ...original, createdAt: new Date(Date.parse(clock.now()) + i * 1000).toISOString() });

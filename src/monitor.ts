@@ -209,7 +209,6 @@ export class Monitor {
       else if (event.kind === 'review_requested') {
         if (!this.eligibleRequest(pr, event)) activity.decision = 'review_request_ineligible';
         else if (event !== latestRequest) activity.decision = 'superseded_request';
-        else activity.delivery = 'immediate';
       } else if (['comment', 'inline_comment', 'review', 'approval', 'changes_requested'].includes(event.kind)) {
         if (activity.actorType === 'bot' && !this.own(pr)) activity.decision = 'bot_non_owned';
         else if (activity.actorType === 'bot' && event.body.trim()) {
@@ -228,7 +227,7 @@ export class Monitor {
           if (activity.classification.type === 'Choice' && activity.classification.choice === 'suppress') {
             activity.decision = 'classified_suppress';
           }
-        } else if (activity.actorType !== 'bot' && ['approval', 'changes_requested'].includes(event.kind)) activity.delivery = 'immediate';
+        }
       }
       if (activity.decision !== 'eligible') activity.delivery = 'none';
       decisions.push(activity);
@@ -238,9 +237,6 @@ export class Monitor {
       if (this.stopped || current.generation !== pr.generation || current.revision !== pr.revision || !this.eligible(current)) return;
       for (const activity of decisions) this.store.saveActivity(pr.snapshot.id, activity);
       const combined = [...history, ...decisions];
-      for (const activity of decisions.filter(item => item.delivery === 'immediate')) {
-        this.prepare(pr, [activity.event], 'immediate', combined);
-      }
       const bundled = decisions.filter(item => item.delivery === 'bundle').map(item => item.event);
       if (bundled.length) this.prepare(pr, bundled, 'bundled', combined);
       const reviewBatch = batches.findLast(batch => batch.data.observation.sources.reviews === 'complete');
