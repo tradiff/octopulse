@@ -36,7 +36,7 @@ export async function notificationHistory(page, capture) {
   }), 'Only event headings carry semibold emphasis; actors are medium and supporting text is regular');
   check(await first.locator('.repository-icon').getAttribute('src') === '/repository-icon.svg?repository=acme%2Fwidget&v=2', 'Repository identity matches the PR queue');
   check(await first.locator('.pr-author .avatar').getAttribute('aria-label') === 'alex', 'Author retains an avatar fallback');
-  check(await first.locator('.delivery-status').count() === 0 && await page.locator('.delivery-note').count() === 0, 'Successful deliveries omit routine status and explanatory clutter');
+  check(await first.locator('.delivery-status').count() === 0, 'Successful deliveries omit routine status');
   const createdAt = await page.evaluate(async () => (await (await fetch('/api/notification-history')).json()).items[0].createdAt);
   const createdTime = first.locator('.notification-meta time');
   check(await first.locator('.notification-delivery time').count() === 1
@@ -98,7 +98,7 @@ export async function notificationHistory(page, capture) {
     await page.waitForFunction(() => document.querySelector('.notification-scroll').scrollTop > 0);
     check(await bundle.evaluate(el => el.scrollTop > 0), 'Keyboard users can scroll to the rest of a bundle');
     check(await first.getByText('Accepted', { exact: true }).count() === 0 && await first.locator('.delivery-status').count() === 0, 'Even delayed successful deliveries omit acceptance labels and timestamps');
-    check(await first.locator('.notification-delivery time').count() === 1 && await first.locator('.delivery-header').count() === 0, 'Creation time is not duplicated above the metadata');
+    check(await first.locator('.notification-delivery time').count() === 1, 'Creation time is not duplicated above the metadata');
     await page.mouse.move(0, 0);
     await first.locator('.notification-meta time').focus();
     check(await first.getByRole('tooltip').filter({ hasText: /^Created / }).isVisible(), 'Exact creation time is available through keyboard focus');

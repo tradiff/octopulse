@@ -1,7 +1,6 @@
 {
   "version": 1,
   "id": "F-02/durable-bounded-retries-and-resend",
-  "requirements": ["R-02", "P-30", "A-49", "A-63"],
   "time": "2026-10-22T12:00:00Z",
   "pullRequests": { "A": { "id": "A", "repository": "acme/widget", "number": 7, "title": "Retry", "author": "alex" } },
   "steps": [

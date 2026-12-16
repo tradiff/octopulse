@@ -1,6 +1,5 @@
 {
   "version": 1, "id": "F-03/current-attempt-ci-history",
-  "requirements": ["R-05", "R-06", "P-22", "P-23", "A-32", "A-33", "A-34", "A-35", "A-36", "A-58"],
   "time": "2026-10-22T12:00:00Z",
   "pullRequests": { "A": { "id": "A", "repository": "acme/widget", "number": 7, "title": "CI", "author": "alex", "head": "h1" } },
   "steps": [

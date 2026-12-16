@@ -166,8 +166,8 @@ summary::-webkit-details-marker { display: none; }
 .tracking-status { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; font-style: normal; }
 .badge { display: inline-block; border-radius: 4px; background: var(--tint); color: var(--ink); padding: 3px 7px; font-size: var(--text-small); font-weight: 500; }
 .pr-state-icon { grid-column: 1; grid-row: 1; width: 29px; height: 29px; align-self: start; }
-.state-open, .state-passing { color: var(--success); }
-.state-failing, .state-closed { color: var(--danger); }
+.state-passing { color: var(--success); }
+.state-failing { color: var(--danger); }
 .state-pending, .state-unknown { color: var(--warning); }
 .review-status, .ci-status { font-size: var(--text-label); overflow-wrap: anywhere; }
 .review-label, .ci-label { display: block; font-weight: 500; }
@@ -230,8 +230,7 @@ summary::-webkit-details-marker { display: none; }
 .timeline .meta .avatar { position: absolute; left: 0; top: 0; width: 24px; height: 24px; font-size: 10px; }
 .timeline strong { color: var(--ink); font-weight: 550; }
 .timeline .badge { font-size: var(--text-small); padding: 2px 6px; }
-.timeline > li > p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; background: var(--raised); padding: 14px 16px; border-radius: 7px; font-size: var(--text-body); }
-.timeline > li > p { margin: 10px 0 0; background: transparent; padding: 0; }
+.timeline > li > p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; border-radius: 7px; font-size: var(--text-body); margin: 10px 0 0; background: transparent; padding: 0; }
 .comment-body { margin-top: 10px; padding: 12px 16px; border-radius: 7px; background: var(--bg); font-size: var(--text-body); line-height: 1.6; overflow-wrap: anywhere; min-width: 0; }
 .comment-body > :first-child { margin-top: 0; }
 .comment-body > :last-child { margin-bottom: 0; }
@@ -283,9 +282,6 @@ summary::-webkit-details-marker { display: none; }
 .notification-header .event-icon svg { width: 14px; height: 14px; }
 .notification .pr-state-icon { position: absolute; right: 0; top: 0; width: 40px; height: 40px; }
 .event-icon { display: inline-flex; vertical-align: -.15em; color: var(--muted); margin-right: 4px; }
-.event-approvers { color: var(--success); }
-.event-decliners { color: var(--danger); }
-.event-requested { color: var(--warning); }
 .notification .row-title { display: block; font-size: var(--text-body); font-weight: 400; color: var(--ink); margin: 0; }
 .notification .row-title:hover { color: var(--accent); }
 .notification .row-context { gap: 4px 10px; }
@@ -362,14 +358,13 @@ dialog .actions { justify-content: flex-end; margin-top: 24px; }
 }
 @media (max-width: 700px) {
   .masthead { flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
-  .masthead nav { order: 3; width: 100%; gap: 20px; }
+  .masthead nav { order: 3; width: 100%; gap: 16px; flex-wrap: wrap; }
   .masthead nav a { padding-bottom: 14px; font-size: 13px; min-height: 44px; }
   .nav-label { display: none; }
   .nav-short-label { display: inline; }
   .brand-symbol { width: 40px; height: 35px; }
   main { padding: 0 16px; margin: 24px auto; }
   .workbar, .filter-bar { flex-wrap: wrap; gap: 12px; }
-  #status { text-align: left; }
   #tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
   #tabs button { font-size: 12px; gap: 5px; padding: 8px 0 12px; min-height: 44px; align-items: center; justify-content: center; white-space: nowrap; }
   .queue-label { display: none; }
@@ -378,7 +373,6 @@ dialog .actions { justify-content: flex-end; margin-top: 24px; }
   .page-heading { margin-bottom: 8px; }
   .page-heading h1 { font-size: 22px; }
   .brand-wordmark { font-size: 24px; }
-  .masthead nav { gap: 16px; flex-wrap: wrap; }
   .filter-bar #filters { flex-basis: 100%; }
   #filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
   .filter-options button { padding: 5px 8px; font-size: 13px; }
@@ -400,8 +394,7 @@ dialog .actions { justify-content: flex-end; margin-top: 24px; }
   .pr > summary .pr-state-icon { width: 24px; height: 24px; }
   .pr > summary > .pr-summary::before { left: -15px; top: 12px; }
   .row-context > .pr-meta::before { display: none; }
-  .review-status, .ci-status, .row-updated { padding-left: 0; }
-  .review-status, .ci-status, .row-updated { margin-left: 32px; }
+  .review-status, .ci-status, .row-updated { padding-left: 0; margin-left: 32px; }
   .review-status { margin-top: 4px; }
   .ci-status { padding-top: 10px; border-top: 1px solid var(--line); }
   .row-updated { text-align: left; }

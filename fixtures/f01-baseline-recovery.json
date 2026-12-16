@@ -1,7 +1,6 @@
 {
   "version": 1,
   "id": "F-01/interrupted-baseline-and-normal-restart",
-  "requirements": ["R-06", "R-04", "P-17", "A-20", "A-65"],
   "time": "2026-10-22T12:00:00Z",
   "classifier": true,
   "pullRequests": { "A": { "id": "A", "repository": "acme/widget", "number": 7, "title": "Own PR", "author": "alex" } },

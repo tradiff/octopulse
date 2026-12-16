@@ -1,6 +1,5 @@
 {
   "version": 1, "id": "F-06/readable-markdown-html-and-entities",
-  "requirements": ["P-27", "P-28", "A-42", "A-43"],
   "time": "2026-10-22T12:00:00Z", "pullRequests": {},
   "steps": [
     { "action": "text", "body": "[![Quality Gate failed](https://badges.example/failed.svg)](https://quality.example/project)" },

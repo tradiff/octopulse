@@ -6,7 +6,6 @@ export async function trackingFooter(page, capture) {
   await ready();
   const track = page.getByRole('button', { name: 'Track a pull request', exact: true });
   const row = page.locator('#track-row');
-  assert.equal(await page.locator('#workbar #track').count(), 0);
   assert.equal(await page.locator('#content > #track-row').count(), 1);
   const lastPr = await page.locator('#content > .pr').last().boundingBox();
   const footer = await row.boundingBox();

@@ -1,6 +1,5 @@
 {
   "version": 1, "id": "F-07/filters-queues-and-history-projections",
-  "requirements": ["P-31", "P-32", "P-33", "P-37", "A-50", "A-51", "A-52", "A-53", "A-54"],
   "time": "2026-10-22T12:00:00Z",
   "pullRequests": {
     "A": { "id": "A", "repository": "acme/widget", "number": 7, "title": "Mine", "author": "Alex" },

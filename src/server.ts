@@ -21,9 +21,9 @@ export interface LocalApplication {
   track(url: string, signal: AbortSignal): Promise<void>;
   refresh(): RefreshStatus;
   readonly refreshStatus: RefreshStatus | null;
-  settings?: Settings;
-  monitoring?: MonitoringStatus;
-  updateSettings?(body: unknown): Promise<void>;
+  settings: Settings;
+  monitoring: MonitoringStatus;
+  updateSettings(body: unknown): Promise<void>;
 }
 
 export async function listenLocal(app: LocalApplication, port: number) {
@@ -40,7 +40,6 @@ export async function listenLocal(app: LocalApplication, port: number) {
     ['/favicon.svg', { type: 'image/svg+xml', data: await readFile(new URL('../../assets/octopulse-mark-small-blue.svg', import.meta.url)) }],
   ]);
   for (const state of ['open', 'draft', 'merged', 'closed']) {
-    assets.set(`/git-${state}.svg`, { type: 'image/svg+xml', data: await readFile(new URL(`../../assets/git-${state}.svg`, import.meta.url)) });
     assets.set(`/git-${state}-inline.svg`, { type: 'image/svg+xml', data: await readFile(new URL(`../../assets/git-${state}-inline.svg`, import.meta.url)) });
   }
   const token = randomBytes(32).toString('hex');
@@ -110,10 +109,10 @@ export async function listenLocal(app: LocalApplication, port: number) {
       }
       switch (url.pathname) {
         case '/api/refresh': conditional(request, response, url, () => app.refreshStatus); return;
-        case '/api/settings': send(response, 200, app.settings?.view() ?? {}); return;
+        case '/api/settings': send(response, 200, app.settings.view()); return;
         case '/api/me': conditional(request, response, url, () => ({ login: app.login, teams: app.teams, actionToken: token, monitoring: app.monitoring,
-          hiddenGithubOwners: app.settings?.effective().display.hidden_github_owners ?? [] })); return;
-        case '/api/monitoring': conditional(request, response, url, () => app.monitoring ?? { state: 'ready', since: null }); return;
+          hiddenGithubOwners: app.settings.effective().display.hidden_github_owners })); return;
+        case '/api/monitoring': conditional(request, response, url, () => app.monitoring); return;
         case '/api/pull-request-timeline':
           conditional(request, response, url, () => pullRequests(app.store, app.monitor, url.searchParams),
             JSON.stringify([app.store.changeToken(), app.monitor.user, app.monitor.teams])); return;
@@ -146,7 +145,6 @@ export async function listenLocal(app: LocalApplication, port: number) {
       }
       catch { send(response, 503, { error: 'GitHub refresh is unavailable. Check monitoring status and Settings, then retry.' }); }
     } else if (settings) {
-      if (!app.updateSettings || !app.settings) { send(response, 503, { error: 'Settings unavailable' }); return; }
       try { await app.updateSettings(body); send(response, 200, app.settings.view()); }
       catch { send(response, 400, { error: 'Unable to save settings. Check durations, provider URL, and required credentials, then retry.' }); }
     } else if (untrack) {

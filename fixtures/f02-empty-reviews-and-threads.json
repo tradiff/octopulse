@@ -1,7 +1,6 @@
 {
   "version": 1,
   "id": "F-02/formal-empty-reviews-and-thread-participation",
-  "requirements": ["R-01", "P-19", "P-29", "A-31", "A-41", "A-44", "A-45", "A-46"],
   "time": "2026-10-22T12:00:00Z",
   "classifier": true,
   "pullRequests": {

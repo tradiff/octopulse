@@ -1,7 +1,6 @@
 {
   "version": 1,
   "id": "F-02/actor-ownership-grouping",
-  "requirements": ["R-01", "P-05", "P-24", "P-25", "P-26", "P-29", "A-37", "A-38", "A-39", "A-41", "A-44", "A-46", "A-61"],
   "time": "2026-10-22T12:00:00Z",
   "classifier": true,
   "pullRequests": {

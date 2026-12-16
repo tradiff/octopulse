@@ -42,7 +42,7 @@ try {
   await fixture.monitor.observe({ snapshot: { ...fixture.store.pr('A')!.snapshot, authorAvatar: avatar }, sources: completeSources,
     events: [Event.parse({ source: 'review', id: 'smoke-approval', kind: 'approval', actor: { login: 'bea', avatar }, occurredAt: fixture.clock.now(), body: 'Synthetic desktop approval' })] });
   const base = Intent.parse({ prId: 'A', kind: 'activity', events: ['review:smoke-approval'], title: 'Octopulse isolated smoke — approval',
-    body: 'bea: ✅ approval: Synthetic approval. This notification is sticky. Click to record the PR destination.',
+    body: 'bea: ✅ approved: Synthetic approval. This notification is sticky. Click to record the PR destination.',
     destination: 'https://github.com/acme/widget/pull/7', expiryMs: 0, sound: 'approval' });
   const sticky = await desktop.submit(base, shutdown.signal);
   await new Promise(resolve => setTimeout(resolve, 800));

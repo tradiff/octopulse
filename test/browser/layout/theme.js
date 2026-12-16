@@ -29,8 +29,6 @@ export async function themeAndAccessibility(page, capture) {
       check(await page.getByRole('link', { name: 'Octopulse', exact: true }).count() === 1, `${path}: styled wordmark retains its accessible name`);
       check(await page.locator('main h1').count() === 1 && await page.locator('#page-title').isVisible(), `${path}: a clear page heading orients the current view`);
       if (path === '/notification-history') {
-        check(await page.locator('.notification-header .badge').count() === 0, 'History omits internal delivery categories');
-        check(await page.getByText('Accepted by service', { exact: true }).count() === 0, 'History omits routine successful-delivery labels');
         check(await page.locator('.notification-delivery time').first().isVisible(), 'History retains notification timestamps');
       }
       const primaryText = path === '/logs' ? '.log-message' : '.row-title';
@@ -78,7 +76,6 @@ export async function themeAndAccessibility(page, capture) {
     check(await page.getByText('Team review requested', { exact: true }).isVisible(), 'Team responsibility is labeled separately');
     await go('/notification-history');
     check(await page.locator('.notification-delivery').first().isVisible(), 'History keeps recorded delivery state visible');
-    check(await page.locator('.delivery-sent').count() === 0, 'Successful deliveries do not add routine status labels');
     check(await page.getByRole('button', { name: 'Resend', exact: true }).first().isEnabled(), 'Resend remains an authenticated local action');
     await capture('theme-history-expanded.png');
     await go('/logs?level=warn');

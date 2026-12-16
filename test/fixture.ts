@@ -55,7 +55,7 @@ const Step = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('fetch'), pr: z.string(), responses: z.array(z.strictObject({ request: z.record(z.string(), z.unknown()), response: z.unknown() })), error: z.string().optional() }),
 ]);
 export const Fixture = z.strictObject({
-  version: z.literal(1), id: z.string().min(1), requirements: z.array(z.string()).min(1),
+  version: z.literal(1), id: z.string().min(1),
   time: Instant, user: z.string().default('alex'), teams: z.array(z.string()).default(['acme/platform']),
   reviewCutoff: Instant.default('2026-10-21T12:00:00Z'),
   classifier: z.boolean().default(false),
@@ -125,7 +125,7 @@ export function match(actual: unknown, expected: unknown, path = 'state'): void 
 }
 
 export async function replay(input: unknown): Promise<{
-  fixture: string; requirements: string[]; fixedTime: string; driverVersion: number;
+  fixture: string; fixedTime: string; driverVersion: number;
   status: 'pass' | 'fail'; error?: string; checkpoints: number; finalState: unknown;
 }> {
   const fixture = Fixture.parse(input);
@@ -260,10 +260,10 @@ export async function replay(input: unknown): Promise<{
         }
       }
     }
-    return { fixture: fixture.id, requirements: fixture.requirements, fixedTime: fixture.time, driverVersion: 1,
+    return { fixture: fixture.id, fixedTime: fixture.time, driverVersion: 1,
       status: 'pass', checkpoints, finalState: logicalState() };
   } catch (error) {
-    return { fixture: fixture.id, requirements: fixture.requirements, fixedTime: fixture.time, driverVersion: 1,
+    return { fixture: fixture.id, fixedTime: fixture.time, driverVersion: 1,
       status: 'fail', error: `Step ${stepIndex}: ${error instanceof Error ? error.message : String(error)}`,
       checkpoints, finalState: logicalState() };
   } finally {

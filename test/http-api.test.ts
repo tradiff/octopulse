@@ -271,14 +271,11 @@ test('local routes, HEAD, mutation statuses, validation and same-origin protecti
   assert.equal(favicon.status, 200);
   assert.equal(await favicon.text(), await readFile(new URL('../../assets/octopulse-mark-small-blue.svg', import.meta.url), 'utf8'));
   for (const state of ['open', 'draft', 'merged', 'closed']) {
-    const icon = await fetch(`${origin}/git-${state}.svg`);
-    assert.equal(icon.status, 200); assert.match(icon.headers.get('content-type')!, /^image\/svg\+xml/);
-    assert.equal(await icon.text(), await readFile(new URL(`../../assets/git-${state}.svg`, import.meta.url), 'utf8'));
-    const head = await fetch(`${origin}/git-${state}.svg`, { method: 'HEAD' });
-    assert.equal(head.status, 200); assert.equal(await head.text(), '');
     const inline = await fetch(`${origin}/git-${state}-inline.svg`);
     assert.equal(inline.status, 200); assert.match(inline.headers.get('content-type')!, /^image\/svg\+xml/);
     assert.equal(await inline.text(), await readFile(new URL(`../../assets/git-${state}-inline.svg`, import.meta.url), 'utf8'));
+    const head = await fetch(`${origin}/git-${state}-inline.svg`, { method: 'HEAD' });
+    assert.equal(head.status, 200); assert.equal(await head.text(), '');
   }
   assert.equal((await fetch(origin + '/no-route')).status, 404);
   assert.equal((await fetch(origin + '/api/me', { method: 'POST' })).status, 404);

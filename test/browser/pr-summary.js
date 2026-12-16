@@ -10,12 +10,10 @@ export async function prSummary(page, capture) {
     const image = el.querySelector('.pr-author > .avatar');
     const username = el.querySelector('.pr-author > :last-child').getBoundingClientRect();
     const a = icon.getBoundingClientRect(); const b = title.getBoundingClientRect(); const avatar = image.getBoundingClientRect();
-    const history = !!el.closest('.notification');
-    const lead = el.querySelector('.notification-preview')?.getBoundingClientRect() ?? b;
-    const iconSize = !history && innerWidth <= 700 ? 24 : 29;
+    const iconSize = innerWidth <= 700 ? 24 : 29;
     return !el.querySelector(':scope > .avatar') && avatar.right <= username.left && username.left - avatar.right <= 5
       && Math.abs(avatar.top + avatar.height / 2 - username.top - username.height / 2) < 1
-      && a.right < lead.left && Math.abs(a.top - lead.top) <= 4 && (history ? b.top >= a.bottom : avatar.top > b.bottom)
+      && a.right < b.left && Math.abs(a.top - b.top) <= 4 && avatar.top > b.bottom
       && a.width === iconSize && a.height === iconSize && avatar.width === 20 && avatar.height === 20
       && icon.width === iconSize && icon.height === iconSize && !el.querySelector('.repository .pr-state-icon');
   }));

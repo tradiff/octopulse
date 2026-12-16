@@ -123,7 +123,7 @@ function reviewerGroup(state: keyof PrView['groups'], people: PrView['groups'][t
   for (const person of people) avatars.append(reviewerAvatar(person, state));
   group.append(reviewerIcon(state), avatars); return group;
 }
-function time(input: string | null, precise = false): HTMLElement {
+function time(input: string | null): HTMLElement {
   if (!input) return node('span', 'No activity yet');
   const date = new Date(/(?:Z|[+-]\d\d:\d\d)$/i.test(input) ? input : `${input}Z`);
   if (!Number.isFinite(date.getTime())) return node('span', 'Unknown time');
@@ -131,8 +131,7 @@ function time(input: string | null, precise = false): HTMLElement {
   const magnitude = Math.abs(seconds);
   const [amount, unit] = magnitude < 60 ? [magnitude, 's'] : magnitude < 3600 ? [Math.floor(magnitude / 60), 'm']
     : magnitude < 86400 ? [Math.floor(magnitude / 3600), 'h'] : [Math.floor(magnitude / 86400), 'd'];
-  const result = node('time', precise ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(date)
-    : seconds < 0 ? `in ${amount}${unit}` : `${amount}${unit} ago`);
+  const result = node('time', seconds < 0 ? `in ${amount}${unit}` : `${amount}${unit} ago`);
   result.dateTime = date.toISOString(); result.title = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'long' }).format(date);
   return result;
 }
@@ -534,7 +533,7 @@ function renderHistory(data: HistoryPage): void {
     const preview = node('div', undefined, 'notification-preview');
     const heading = node('div', record.presentation?.summary.replace(/^✅ /u, '') ?? 'PR activity', 'notification-header');
     if (record.presentation?.summary === '✅ Approved') {
-      const icon = node('span', undefined, 'event-icon event-approvers'); icon.append(reviewerIcon('approvers')); heading.prepend(icon);
+      const icon = node('span', undefined, 'event-icon'); icon.append(reviewerIcon('approvers')); heading.prepend(icon);
     }
     const identity = prSummary(record.pr);
     const state = identity.querySelector('.pr-state-icon')!;

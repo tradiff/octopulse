@@ -13,6 +13,7 @@ const { Monitor } = await import('../../../../dist/src/monitor.js');
 const { Delivery } = await import('../../../../dist/src/delivery.js');
 const { Diagnostics } = await import('../../../../dist/src/diagnostics.js');
 const { listenLocal } = await import('../../../../dist/src/server.js');
+const { Settings } = await import('../../../../dist/src/settings.js');
 const { VirtualClock, RecordingDesktop, completeSources, temporaryProfile } = await import('../../../../dist/test/fixture.js');
 
 const output = 'assets/screenshots/collage.png';
@@ -74,6 +75,9 @@ try {
   monitor.reconcile();
   await delivery.runDue();
   local = await listenLocal({ store: profile.store, monitor, delivery, logs, login: 'byte-bot', teams: ['moonbase/engineering'],
+    settings: new Settings(profile.store, {}), monitoring: { state: 'ready', since: clock.now() }, refreshStatus: null,
+    refresh() { throw new Error('Screenshot preview is read-only'); },
+    async updateSettings() { throw new Error('Screenshot preview is read-only'); },
     async track() { throw new Error('Screenshot preview is read-only'); } }, 0);
   await mkdir('assets/screenshots', { recursive: true });
   await cli('open');

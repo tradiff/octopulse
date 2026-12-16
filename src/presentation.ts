@@ -63,7 +63,7 @@ export function desktopActivity(events: Event[], truncate = true) {
       const actor = event.kind.startsWith('ci_') ? null : event.actor;
       const text = !truncate ? readable(event.body) : bundled ? shortened(readable(event.body), 42) : excerpt(event.body);
       const comment = ['comment', 'inline_comment'].includes(event.kind);
-      const action = event.kind === 'approval' ? 'approved' : wording[event.kind].replace(/^[💬✅❗👀]\s*/u, '');
+      const action = wording[event.kind].replace(/^[💬✅❗👀]\s*/u, '');
       return { actor, separator: bundled && !comment ? ' ' : ': ', action: bundled && !comment ? action : '',
         text: bundled && !comment ? `${action}${text ? `: ${text}` : ''}` : text || headings[event.kind] };
     }),

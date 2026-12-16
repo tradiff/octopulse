@@ -1,6 +1,5 @@
 {
   "version": 1, "id": "F-03/unchanged-first-page-changed-later-page",
-  "requirements": ["P-18", "R-05", "A-22", "A-23", "A-33"],
   "time": "2026-10-22T12:00:00Z",
   "pullRequests": { "A": { "id": "A", "repository": "acme/widget", "number": 7, "title": "Pages", "author": "alex", "head": "h1" } },
   "steps": [

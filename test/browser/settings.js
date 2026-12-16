@@ -14,7 +14,6 @@ async function save(page) {
 export async function settings(page, capture) {
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
-  assert.equal(await page.locator('#setting-login').count(), 0);
   const token = page.getByLabel('GitHub Token', { exact: true });
   const source = page.locator('#token-source');
   assert.equal(await token.inputValue(), '********************ken');

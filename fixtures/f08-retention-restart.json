@@ -1,6 +1,5 @@
 {
   "version": 1, "id": "F-08/strict-retention-reclaim-and-profile-restart",
-  "requirements": ["R-04", "P-39", "P-40", "A-57", "A-59", "A-65"],
   "time": "2026-10-22T12:00:00Z",
   "pullRequests": { "A": { "id": "A", "repository": "acme/widget", "number": 7, "title": "Retention", "author": "alex" } },
   "steps": [

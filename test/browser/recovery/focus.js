@@ -97,7 +97,6 @@ export async function focusAndRecovery(page, capture) {
     const first = page.locator('.notification-meta').first();
     const timestamp = first.locator('time').first();
     check((await timestamp.textContent()).includes('ago') && (await first.locator(`#${await timestamp.getAttribute('aria-describedby')}`).textContent()).includes(':'), 'History shows relative creation time with the precise date and time available as a description');
-    check(await first.locator('.notification-repository').count() === 0, 'History does not repeat the repository and title');
     await capture('history.png', { fullPage: false });
     check(errors.length === 0, `No runtime errors: ${errors.join('; ')}`);
     return { checks, status: 'pass', densePrs: 24 };

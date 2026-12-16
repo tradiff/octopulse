@@ -49,6 +49,7 @@ export async function webFixture(richComments = false, environment: NodeJS.Proce
   const app = {
     store, monitor, delivery, logs, login: 'alex', teams: ['acme/platform'],
     settings, async updateSettings(body: unknown) { settings.update(body); },
+    monitoring: { state: 'ready' as const, since: clock.now() },
     get refreshStatus() { return refreshStatus; },
     refresh() {
       refreshStatus = { id: 'fixture-refresh', phase: 'completed', completed: 0, total: 0, discoveryFailed: false, failedPullRequests: 0 };

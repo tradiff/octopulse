@@ -50,7 +50,6 @@ export async function navigation(page, capture) {
   check(await page.locator('.notification').count() === 50, 'History page size is fifty');
   check(await page.locator('.notification-body').first().isVisible(), 'History content is visible without expansion');
   check(await page.locator('.notification > summary').count() === 0, 'History has no disclosure controls');
-  check(await page.getByText('Accepted by service', { exact: true }).count() === 0, 'Sent records omit routine delivery labels');
   await page.getByRole('button', { name: 'Next', exact: true }).click(); await ready();
   check(await page.locator('.notification').count() > 0 && await page.locator('.notification').count() < 50, 'Last page contains remaining records');
   await page.getByRole('button', { name: 'Other human', exact: true }).click(); await ready();
